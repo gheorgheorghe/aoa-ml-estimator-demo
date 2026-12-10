@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phased-Array Angle of Arrival: Fixing Taper &amp; Subarray Mismatch (2D Sinc to SCS)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231E4D8C'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%23FFFFFF' font-family='sans-serif' font-size='13' font-weight='700'%3EAoA%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #F6F7F9;
+      --surface: #FFFFFF;
+      --ink: #161B22;
+      --muted: #5C6778;
+      --border: #E5E7EB;
+      --accent: #1E4D8C;
+      --accent-soft: #EBF2FA;
+      --warn: #C84B28;
+      --warn-soft: #FDECE8;
+      --ok: #157F5B;
+      --ok-soft: #E8F6F1;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+    .hero-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 26px 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 9px;
+      border-radius: 99px;
+    }
+    .tag-blue { background: var(--accent-soft); color: var(--accent); }
+    .tag-green { background: var(--ok-soft); color: var(--ok); }
+    .tag-gray { background: #F1F5F9; color: var(--muted); }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 82ch;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0 12px;
+    }
+    .kpi-card {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .kpi-card.highlight-warn { background: var(--warn-soft); border-color: #F4C7BA; }
+    .kpi-card.highlight-ok { background: var(--ok-soft); border-color: #B7E4D4; }
+    .kpi-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .kpi-value {
+      display: block;
+      font-size: 20px;
+      font-weight: 800;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .glossary-strip {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .glossary-strip strong { color: var(--ink); }
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+    .sub-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 22px 0 6px;
+    }
+    .sub-head h3 { margin: 0; font-size: 15.5px; }
+    .prov-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    p { margin: 0 0 12px; max-width: 86ch; }
+    ul { margin: 6px 0 14px; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    code {
+      background: var(--accent-soft);
+      color: #163A6B;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .callout {
+      background: #F8FAFC;
+      border-left: 4px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      padding: 12px 16px;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    .howto-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 12px 0 16px;
+    }
+    .howto-item {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .howto-item strong { display: block; color: var(--ink); margin-bottom: 3px; }
+    .toggle-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 12px 0 10px;
+    }
+    .seg-toggle {
+      display: inline-flex;
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      border-radius: 99px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--accent); color: #FFFFFF; }
+    .plot-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 10px 0 6px;
+    }
+    .plot-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 10px 0 6px;
+    }
+    .plot-box { width: 100%; height: 390px; min-width: 0; }
+    .plot-square { height: 345px; }
+    .plot-wide { height: 380px; }
+    .fig-caption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .table-meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .table-wrap { overflow-x: auto; margin: 6px 0 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th {
+      background: #F8FAFC;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    td.num, th.num { text-align: right; }
+    tr.highlight-row td { background: #F8FAFC; font-weight: 600; }
+    .pill-ok {
+      display: inline-block;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+    .pill-warn {
+      display: inline-block;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+    .receipt {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .receipt h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+    }
+    .receipt-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 18px;
+    }
+    @media (max-width: 960px) {
+      .kpi-grid, .plot-grid-3, .plot-grid-2, .howto-grid, .receipt-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #FFFFFF; font-size: 12px; }
+      .page { max-width: none; padding: 0; }
+      .section, .hero-header { box-shadow: none; break-inside: avoid; page-break-inside: avoid; }
+      .toggle-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Hero Header & Executive Summary -->
+    <header class="hero-header">
+      <div class="eyebrow">
+        <span class="tag tag-blue">RF &amp; DSP Engineering Brief</span>
+        <span class="tag tag-green">Independent Full-Element Ground Truth</span>
+        <span class="tag tag-gray">Hero Array: 2×2 T1600 (8 Subarrays)</span>
+      </div>
+      <h1>Angle-of-Arrival Estimation &amp; the 2D Sinc to Subarray Centroid Sum Fix</h1>
+      <p class="subtitle">
+        A concise walkthrough of coherent phased-array angle estimation for RF and DSP engineers. Evaluated against an independent full-element tapered array model, an ideal 2D Sinc solver hits a severe systematic bias floor while the Subarray Centroid Sum model cuts radial error by five to six times.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card highlight-warn">
+          <span class="kpi-label">2D Sinc Systematic Bias</span>
+          <strong class="kpi-value" id="kpiSincBias" data-metric="heroBiasVarianceMaps.taylor35.sinc.avgBiasPct">42.6% PTNBW</strong>
+          <span class="kpi-sub">Total RSSE: <span data-metric="heroBiasVarianceMaps.taylor35.sinc.avgRssePct">42.7%</span> (2×2 Taylor 35 dB)</span>
+        </div>
+        <div class="kpi-card highlight-ok">
+          <span class="kpi-label">SCS → SCS-C3 Residual Bias</span>
+          <strong class="kpi-value" id="kpiScs2Bias" data-metric="heroBiasVarianceMaps.taylor35.scs2.avgBiasPct">1.17% PTNBW</strong>
+          <span class="kpi-sub">SCS: <span data-metric="heroBiasVarianceMaps.taylor35.scs.avgBiasPct">6.74%</span> · SCS-C3 RSSE: <span data-metric="heroBiasVarianceMaps.taylor35.scs2.avgRssePct">4.89%</span></span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Exact-Array CRLB Floor</span>
+          <strong class="kpi-value" id="kpiCrlb" data-metric="heroBiasVarianceMaps.taylor35.scs.avgCrlbPct">4.93% PTNBW</strong>
+          <span class="kpi-sub">25 dB Post-Taper Peak SNR · Ring of 10</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">64-Beam Equal-Energy Best</span>
+          <strong class="kpi-value" id="kpiBudget64" data-metric="headline.rings64EqEnergyRssePct">14.79% PTNBW</strong>
+          <span class="kpi-sub" id="kpiBudget64Sub">Beats 10-beam &amp; 100×100 at fixed energy</span>
+        </div>
+      </div>
+
+      <div class="glossary-strip">
+        <strong>Key Terms:</strong> <code>PTNBW</code> = uniform-aperture peak-to-null beamwidth (<code>λ/L</code>, half of null-to-null width <code>NNBW</code>); <code>RSSE</code> = Root Sum of Squared Errors (2D radial error); <code>Sumbeam SNR</code> = post-taper single-beam peak signal-to-noise ratio (excluding taper aperture loss of 0.86 dB for Taylor 25 dB and 1.85 dB for Taylor 35 dB); <code>CRLB</code> = exact profiled Cramér-Rao Lower Bound.
+      </div>
+    </header>
+
+    <!-- Section 1: AoA Primer & How to Read the 2D ML Contour -->
+    <section class="section">
+      <div class="sec-head">
+        <h2>1. Angle-of-Arrival Primer for RF &amp; DSP Engineers</h2>
+        <div class="prov-row">
+          <span class="tag tag-blue">Physics Simulation</span>
+          <span class="tag tag-gray">6,400-Element Truth · Taylor 35 dB · 20 dB SNR</span>
+        </div>
+      </div>
+
+      <p>
+        If you already work with complex baseband signals and Fourier transforms, phased-array angle estimation maps directly onto familiar tools. A planar antenna array samples an incoming plane wave in space just as an ADC samples a waveform in time.
+      </p>
+      <ul>
+        <li><strong>Sine-space UV is 2D spatial frequency:</strong> Direction cosines <code>u</code> and <code>v</code> act as normalized spatial frequencies. Steering a beam to <code>(u_k, v_k)</code> is a spatial frequency shift, and the uniform peak-to-null beamwidth (<code>λ/L</code>) is the spatial equivalent of one DFT bin width.</li>
+        <li><strong>Aperture tapers are spatial FFT windows:</strong> Weighting outer elements with a Taylor window suppresses spatial sidelobes while widening the mainlobe, identical to applying a window before a time-domain FFT.</li>
+        <li><strong>Coherent ML / NLLS is a multi-beam matched filter:</strong> Given complex outputs <code>y</code> across pointed beams, the estimator finds the angle maximizing normalized matched-filter energy <code>|b(u, v)^H y|² / ‖b(u, v)‖²</code>. Unknown complex target amplitude and phase are profiled out analytically, and Levenberg-Marquardt solves the remaining 2D search from boresight <code>(0, 0)</code>.</li>
+      </ul>
+
+      <div class="callout">
+        <strong>How to read the 2D ML Likelihood Contour plots below:</strong> Both panels evaluate the exact same noisy measurement vector generated from the full 6,400-element tapered aperture. The left panel solves with the mismatched <code>2D Sinc</code> model; the right panel solves with the fixed <code>SCS</code> model.
+      </div>
+
+      <div class="howto-grid">
+        <div class="howto-item">
+          <strong>1. Bright Yellow Peak (0 dB)</strong>
+          Marks the global Maximum Likelihood peak where the modeled beam vector best aligns with the received complex beam outputs.
+        </div>
+        <div class="howto-item">
+          <strong>2. Contour Shape &amp; Basin Width</strong>
+          Tight contours indicate steep curvature and low estimation variance. Elongated contours show higher angular uncertainty along the coarser vertical subarray axis.
+        </div>
+        <div class="howto-item">
+          <strong>3. Secondary Islands (Sidelobes &amp; Grating Lobes)</strong>
+          Bright pockets outside the dotted first-null box are local maxima. Initializing inside a secondary island can trap gradient descent at a false angle.
+        </div>
+        <div class="howto-item">
+          <strong>4. Solver Path vs. Ground Truth</strong>
+          The white path climbs from boresight <code>(0, 0)</code> to the red diamond estimate. Under <code>2D Sinc</code> mismatch, the peak shifts visibly inward from the green truth star; under <code>SCS</code>, the peak lands near truth.
+        </div>
+      </div>
+
+      <div class="plot-grid-2">
+        <div class="plot-box" id="plotFig1Sinc"></div>
+        <div class="plot-box" id="plotFig1Scs"></div>
+      </div>
+      <p class="fig-caption">
+        Figure 1 (Physics Simulation): Identical noisy ten-beam ring measurement from exact full-element truth solved from boresight using the mismatched sinc model on the left and the centroid model on the right.
+      </p>
+    </section>
+
+    <!-- Section 2: Root Cause on 2x2 T1600 -->
+    <section class="section">
+      <div class="sec-head">
+        <h2>2. Root Cause: Coarse Subarrays &amp; Tapered Centroids on 2×2 T1600</h2>
+        <div class="prov-row">
+          <span class="tag tag-blue">Physics Simulation</span>
+          <span class="tag tag-gray">40λ × 40λ · 4×2 Subarrays</span>
+        </div>
+      </div>
+
+      <p>
+        Our base hardware building block is the <code>T1600</code> tile, a square forty-element-per-side array at half-wavelength pitch split evenly into two rectangular subarrays. Placing tiles in a two-by-two grid yields eight subarrays organized in four columns by two rows across the aperture.
+      </p>
+      <p>
+        Applying a Taylor taper reduces outer element weights, which widens the true mainlobe and pulls outer subarray phase centroids inward toward the array center. Under the point-source <code>SCS</code> approximation, the two-subarray vertical spacing also produces an array-factor grating lobe at twice the uniform beamwidth, whereas the full element-level pattern attenuates that lobe through each subarray's own beam roll-off.
+      </p>
+
+      <div class="plot-grid-2">
+        <div class="plot-box" id="plotFig2Cuts"></div>
+        <div class="plot-box" id="plotFig2Aperture"></div>
+      </div>
+      <p class="fig-caption">
+        Figure 2 (Physics Simulation): Principal beam cuts compare ideal sinc, exact full-element Taylor patterns, and the centroid approximation, showing both mainlobe broadening and the vertical array-factor grating lobe. The right panel plots the tapered aperture illumination alongside geometric centers and inward-shifted phase centroids.
+      </p>
+    </section>
+
+    <!-- Section 3: Before vs. After Bias vs. Variance Maps -->
+    <section class="section">
+      <div class="sec-head">
+        <h2>3. Before vs. After: Bias vs. Variance Across the Mainlobe</h2>
+        <div class="prov-row">
+          <span class="tag tag-blue">Physics Simulation</span>
+          <span class="tag tag-green">Independent Full-Element Truth</span>
+        </div>
+      </div>
+
+      <p>
+        To verify what the <code>SCS</code> fix solves without committing an inverse crime, we generate every synthetic measurement using the exact full-element tapered array and decompose error across a uniform mainlobe grid into systematic bias and random standard deviation.
+      </p>
+      <p>
+        Under a mismatched <code>2D Sinc</code> solver, systematic bias dominates the entire error budget and grows radially outward from boresight. Switching to <code>SCS</code> slashes bias by more than six times on the coarse two-by-two array, while honestly revealing the smaller residual subarray-factor bias that vanishes further as subarray granularity increases.
+      </p>
+
+      <div class="toggle-bar">
+        <div class="seg-toggle" role="group" aria-label="Taper selector for Bias vs Variance maps">
+          <button id="bvBtn35" class="seg-btn active" type="button">Taylor 35 dB Taper</button>
+          <button id="bvBtn25" class="seg-btn" type="button">Taylor 25 dB Taper</button>
+        </div>
+        <span class="tag tag-gray" id="bvSummaryTag">2×2 T1600 · 25 dB SNR · 15×15 Grid</span>
+      </div>
+
+      <div class="plot-grid-3">
+        <div class="plot-box plot-square" id="plotFig3SincBias"></div>
+        <div class="plot-box plot-square" id="plotFig3ScsBias"></div>
+        <div class="plot-box plot-square" id="plotFig3ScsStd"></div>
+      </div>
+      <p class="fig-caption">
+        Figure 3 (Physics Simulation): Filled contour maps across the inner mainlobe compare mismatched sinc systematic bias on the left, first-order centroid residual bias in the center, and third-order cumulant bias on the right.
+      </p>
+    </section>
+
+    <!-- Section 4: SNR Performance & System Trade Studies -->
+    <section class="section">
+      <div class="sec-head">
+        <h2>4. SNR Performance (0–40 dB) &amp; System Trade Studies</h2>
+        <div class="prov-row">
+          <span class="tag tag-blue">Physics Simulation</span>
+          <span class="tag tag-green">Analytical Reference (CRLB)</span>
+        </div>
+      </div>
+
+      <p>
+        Sweeping post-taper sumbeam SNR from 0 to 40 dB against exact element-level truth shows both the massive win of <code>SCS</code> and its honest high-SNR asymptote. The mismatched <code>2D Sinc</code> solver plateaus at a large systematic bias floor by moderate SNR, whereas <code>SCS</code> tracks the theoretical lower bound closely before leveling off at its much smaller subarray-approximation floor at very high SNR.
+      </p>
+
+      <div class="plot-box plot-wide" id="plotFig4Snr"></div>
+      <p class="fig-caption">
+        Figure 4 (Physics Simulation + Analytical Reference): Grid-averaged total radial error versus post-taper sumbeam signal-to-noise ratio against exact full-element truth, overlaid with dashed theoretical lower-bound curves.
+      </p>
+
+      <div class="sub-head">
+        <h3>A. Cross-Array Scaling &amp; Compute Cost (2×2 vs. 5×5 vs. 6×8 T1600)</h3>
+        <span class="tag tag-blue">Physics Simulation · 25 dB SNR · 15×15 Grid · 40 MC</span>
+      </div>
+      <p>
+        Scaling to finer 90-degree subarray partitions shrinks the residual centroid-approximation bias dramatically while keeping solve latency well under a tenth of a millisecond on a single CPU thread.
+      </p>
+      <div class="table-meta">Exact element-level truth, Ring of 10 beams, Boresight (0, 0) init. For non-square 6×8 T1600, % PTNBW is normalized by geometric mean √(PTNBW_u · PTNBW_v) = 7.22 mrad.</div>
+      <div class="table-wrap">
+        <table id="tableScaling">
+          <thead>
+            <tr>
+              <th>Array Preset</th>
+              <th>Subarrays</th>
+              <th>Taper</th>
+              <th class="num">2D Sinc RSSE</th>
+              <th class="num">SCS RSSE</th>
+              <th class="num">SCS-C3 Bias</th>
+              <th class="num">SCS-C3 RSSE</th>
+              <th class="num">CRLB</th>
+              <th class="num">Total Gain</th>
+              <th class="num">SCS-C3 Time</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="sub-head">
+        <h3>B. Embedded / Edge Pointed Beam Budget at Equal Total Dwell Energy</h3>
+        <span class="tag tag-blue">Physics Simulation · Fixed Total Energy = 25 dB</span>
+      </div>
+      <p>
+        Comparing layouts fairly requires holding total dwell energy constant across sequential dwells so larger beam counts do not receive hidden SNR gain. Under equal energy on a shared aperture, eight concentric rings of 64 beams outperform both the ten-beam ring and the ten-thousand-beam dense grid while remaining practical for embedded DSP hardware.
+      </p>
+      <div class="table-meta">2×2 T1600 (Taylor 25 dB), exact element-level truth, SCS solver. Per-beam SNR = 25 − 10 log₁₀(K) dB. Dense 100×100 timing uses a separable O(√K·M + K) fast path unavailable to arbitrary ring geometries; simultaneous digital beams from 8 shared ADCs cannot exceed rank-8 noise degrees of freedom.</div>
+      <div class="table-wrap">
+        <table id="tableBeamBudget">
+          <thead>
+            <tr>
+              <th>Pointed Beam Layout</th>
+              <th class="num">Beams (K)</th>
+              <th class="num">Per-Beam SNR</th>
+              <th class="num">RSSE (% PTNBW)</th>
+              <th class="num">CRLB (% PTNBW)</th>
+              <th class="num">Solve Time</th>
+              <th class="num">RAM Buffer</th>
+              <th>Edge / FPGA Verdict</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="sub-head">
+        <h3>C. Solver Initialization: Boresight (0, 0) vs. Max-Power Beam</h3>
+        <span class="tag tag-blue">Physics Simulation · 11×11 Grid · 25 MC</span>
+      </div>
+      <p>
+        Initializing Levenberg-Marquardt at boresight <code>(0, 0)</code> avoids noise-induced mis-initialization at 5 dB SNR while matching max-power beam initialization at high SNR. Notice that the uniform two-by-two array also shows elevated error at 15 dB due to vertical grating-lobe local minima under the coarse two-subarray split.
+      </p>
+      <div class="table-wrap">
+        <table id="tableInit">
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th class="num">Sumbeam SNR</th>
+              <th class="num">Boresight (0, 0) RSSE</th>
+              <th class="num">Max-Power Beam RSSE</th>
+              <th class="num">CRLB</th>
+              <th class="num">Delta (Bore − Max, pp)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5: Assumptions, Failure Regimes & Reproducibility Receipt -->
+    <section class="section">
+      <div class="sec-head">
+        <h2>5. Assumptions, Failure Regimes &amp; Engineering Scope</h2>
+        <div class="prov-row">
+          <span class="tag tag-gray">Model Boundaries</span>
+        </div>
+      </div>
+
+      <ul>
+        <li><strong>Closing the residual subarray-factor asymptote (SCS → SCS-C3):</strong> First-order <code>SCS</code> collapses each subarray to a point phase center, leaving a ~6.7% PTNBW residual bias on coarse 20-wavelength vertical subarrays. Storing two additional taper-weighted moments per subarray (variance and skewness) in <code>SCS-C3</code> captures each subarray's directional roll-off and phase asymmetry, cutting residual bias below ~1.4% and restoring near-CRLB efficiency.</li>
+        <li><strong>Post-taper SNR convention:</strong> All SNR curves hold post-taper single-beam peak SNR constant, excluding the physical aperture efficiency loss of tapering (0.86 dB for Taylor 25 dB and 1.85 dB for Taylor 35 dB).</li>
+        <li><strong>Low-SNR threshold &amp; coarse grating lobes:</strong> Below roughly 5 dB SNR (and up to ~15 dB on uniform 2×2 subarrays), noise spikes can push estimates into sidelobe or array-factor grating-lobe local minima above the local CRLB.</li>
+        <li><strong>Uncorrelated per-beam noise vs. simultaneous digital beams:</strong> This benchmark models independent complex Gaussian noise per pointed beam (sequential dwells). Simultaneous beams formed from shared subarray ADCs have rank-limited cross-beam noise covariance requiring pre-whitening; Plotly.js is loaded via CDN and requires internet access to render interactive charts.</li>
+      </ul>
+
+      <div class="receipt">
+        <h3>Reproducibility Receipt</h3>
+        <div class="receipt-grid" id="receiptGrid"></div>
+      </div>
+    </section>
+  </div>
+
+  <script id="metrics-data" type="application/json">{"receipt":{"script":"scripts/generate_report_data.mjs","command":"node scripts/generate_report_data.mjs","code_hash":"ab87690daad1","nodeVersion":"v22.23.5","hardware":"Intel(R) Core(TM) Ultra 9 275HX (linux/x64)","timestamp":"2026-12-07T20:54:58.505Z","generationTimeSec":22.45,"seeds":{"singleTarget":202601,"biasVariance":4201,"snrSweep":5001,"scaling":4201,"initComparison":8001,"beamBudget":9001},"truthForwardModel":"exact_elem (Exact Full-Element Tapered Aperture, 6,400–76,800 elements)","provenance":"Physics Simulation (Independent Exact Element-Level Truth + Complex AWGN) & Analytical Reference (Exact Profiled CRLB)"},"heroSingleTarget":{"preset":"2x2","taper":"taylor35","truthModel":"exact_elem","snrDb":20,"uTrueNorm":0.42,"vTrueNorm":-0.34,"beamRingU":[0.75,0.6068,0.2318,-0.2318,-0.6068,-0.75,-0.6068,-0.2318,0.2318,0.6068],"beamRingV":[0,0.4408,0.7133,0.7133,0.4408,0,-0.4408,-0.7133,-0.7133,-0.4408],"sinc":{"uHatNorm":0.1996,"vHatNorm":-0.13818,"errPctPtnbw":29.884,"errMrad":7.471,"stepsUsed":10,"converged":true,"uPathNorm":[0,0.13731,0.19077,0.19894,0.19955,0.19959,0.1996,0.1996,0.1996,0.1996,0.1996],"vPathNorm":[0,-0.09244,-0.13103,-0.13759,-0.13814,-0.13818,-0.13818,-0.13818,-0.13818,-0.13818,-0.13818]},"scs":{"uHatNorm":0.52803,"vHatNorm":-0.39372,"errPctPtnbw":12.065,"errMrad":3.016,"stepsUsed":9,"converged":true,"uPathNorm":[0,0.37398,0.51207,0.52734,0.528,0.52803,0.52803,0.52803,0.52803,0.52803],"vPathNorm":[0,-0.28146,-0.38283,-0.39309,-0.3937,-0.39372,-0.39372,-0.39372,-0.39372,-0.39372]},"scs2":{"uHatNorm":0.4813,"vHatNorm":-0.33304,"errPctPtnbw":6.169,"errMrad":1.542,"stepsUsed":10,"converged":true,"uPathNorm":[0,0.33056,0.46269,0.48052,0.48127,0.48129,0.4813,0.4813,0.4813,0.4813,0.4813],"vPathNorm":[0,-0.22112,-0.31704,-0.33216,-0.33301,-0.33304,-0.33304,-0.33304,-0.33304,-0.33304,-0.33304]},"surfSinc":{"uNorm":[-1.35,-1.2886,-1.2273,-1.1659,-1.1045,-1.0432,-0.9818,-0.9205,-0.8591,-0.7977,-0.7364,-0.675,-0.6136,-0.5523,-0.4909,-0.4295,-0.3682,-0.3068,-0.2455,-0.1841,-0.1227,-0.0614,0,0.0614,0.1227,0.1841,0.2455,0.3068,0.3682,0.4295,0.4909,0.5523,0.6136,0.675,0.7364,0.7977,0.8591,0.9205,0.9818,1.0432,1.1045,1.1659,1.2273,1.2886,1.35],"vNorm":[-1.35,-1.2886,-1.2273,-1.1659,-1.1045,-1.0432,-0.9818,-0.9205,-0.8591,-0.7977,-0.7364,-0.675,-0.6136,-0.5523,-0.4909,-0.4295,-0.3682,-0.3068,-0.2455,-0.1841,-0.1227,-0.0614,0,0.0614,0.1227,0.1841,0.2455,0.3068,0.3682,0.4295,0.4909,0.5523,0.6136,0.675,0.7364,0.7977,0.8591,0.9205,0.9818,1.0432,1.1045,1.1659,1.2273,1.2886,1.35],"zDb":[[-6.02,-7.19,-8.78,-10.85,-13.5,-16.85,-20.13,-20.02,-17.18,-14.55,-12.55,-11.03,-9.84,-8.91,-8.16,-7.57,-7.09,-6.71,-6.42,-6.21,-6.07,-5.99,-5.98,-6.03,-6.15,-6.34,-6.6,-6.95,-7.4,-7.96,-8.68,-9.58,-10.74,-12.27,-14.35,-17.37,-21.89,-24.3,-18.88,-14.31,-11.07,-8.62,-6.72,-5.25,-4.14],[-6.12,-7.26,-8.85,-10.96,-13.74,-17.35,-21.14,-20.92,-17.63,-14.82,-12.74,-11.18,-9.96,-8.99,-8.22,-7.58,-7.06,-6.64,-6.3,-6.04,-5.83,-5.69,-5.6,-5.56,-5.58,-5.66,-5.8,-6,-6.27,-6.63,-7.09,-7.67,-8.41,-9.35,-10.58,-12.23,-14.55,-18.07,-23.4,-22.38,-16.34,-12.19,-9.26,-7.11,-5.52],[-6.44,-7.57,-9.19,-11.38,-14.27,-18.14,-22.5,-22.03,-18.22,-15.22,-13.06,-11.44,-10.17,-9.17,-8.34,-7.66,-7.1,-6.63,-6.24,-5.92,-5.66,-5.46,-5.31,-5.21,-5.16,-5.16,-5.21,-5.31,-5.48,-5.71,-6.01,-6.4,-6.91,-7.54,-8.36,-9.42,-10.84,-12.82,-15.79,-20.72,-25.16,-18.15,-13.04,-9.69,-7.36],[-6.95,-8.1,-9.76,-12.01,-15.02,-19.16,-24.18,-23.24,-18.85,-15.68,-13.43,-11.75,-10.43,-9.37,-8.5,-7.78,-7.16,-6.64,-6.21,-5.84,-5.53,-5.28,-5.08,-4.92,-4.82,-4.76,-4.75,-4.78,-4.87,-5.01,-5.21,-5.49,-5.84,-6.3,-6.88,-7.63,-8.6,-9.9,-11.72,-14.43,-19.03,-26.57,-19.39,-13.4,-9.79],[-7.61,-8.79,-10.51,-12.82,-15.92,-20.33,-26.19,-24.48,-19.47,-16.14,-13.82,-12.07,-10.71,-9.59,-8.67,-7.89,-7.23,-6.67,-6.18,-5.76,-5.41,-5.11,-4.87,-4.67,-4.52,-4.41,-4.35,-4.34,-4.37,-4.45,-4.58,-4.78,-5.04,-5.37,-5.81,-6.37,-7.08,-8.02,-9.27,-11.03,-13.69,-18.31,-27.87,-19.57,-13.15],[-8.42,-9.64,-11.39,-13.75,-16.95,-21.65,-28.65,-25.66,-20.06,-16.6,-14.2,-12.4,-10.98,-9.81,-8.84,-8.01,-7.3,-6.68,-6.15,-5.69,-5.29,-4.95,-4.67,-4.43,-4.24,-4.1,-4,-3.95,-3.94,-3.98,-4.06,-4.2,-4.39,-4.65,-4.99,-5.42,-5.97,-6.68,-7.62,-8.88,-10.68,-13.46,-18.5,-30.62,-18.43],[-9.36,-10.61,-12.39,-14.78,-18.06,-23.09,-31.83,-26.67,-20.59,-17.04,-14.58,-12.73,-11.25,-10.03,-9,-8.12,-7.36,-6.7,-6.12,-5.61,-5.17,-4.8,-4.47,-4.2,-3.98,-3.81,-3.68,-3.59,-3.55,-3.56,-3.61,-3.71,-3.86,-4.06,-4.33,-4.68,-5.12,-5.69,-6.42,-7.38,-8.71,-10.63,-13.73,-19.84,-30.5],[-10.44,-11.71,-13.5,-15.91,-19.27,-24.63,-36.42,-27.4,-21.05,-17.44,-14.94,-13.04,-11.51,-10.24,-9.16,-8.23,-7.41,-6.7,-6.08,-5.53,-5.05,-4.63,-4.27,-3.97,-3.72,-3.52,-3.37,-3.26,-3.2,-3.18,-3.21,-3.28,-3.4,-3.57,-3.79,-4.08,-4.45,-4.91,-5.5,-6.27,-7.3,-8.75,-10.93,-14.64,-23.29],[-11.65,-12.92,-14.7,-17.12,-20.55,-26.26,-45.29,-27.74,-21.42,-17.82,-15.29,-13.35,-11.77,-10.45,-9.31,-8.32,-7.46,-6.7,-6.02,-5.43,-4.91,-4.45,-4.06,-3.73,-3.46,-3.24,-3.07,-2.94,-2.87,-2.84,-2.85,-2.9,-3,-3.15,-3.34,-3.59,-3.9,-4.29,-4.78,-5.42,-6.25,-7.39,-9.05,-11.67,-16.58],[-13.01,-14.25,-16.01,-18.42,-21.89,-27.86,-47.4,-27.71,-21.71,-18.16,-15.62,-13.64,-12.02,-10.64,-9.46,-8.41,-7.49,-6.68,-5.96,-5.32,-4.75,-4.26,-3.84,-3.48,-3.19,-2.95,-2.76,-2.63,-2.55,-2.51,-2.51,-2.56,-2.65,-2.78,-2.95,-3.17,-3.45,-3.79,-4.21,-4.74,-5.44,-6.37,-7.68,-9.68,-13.09],[-14.52,-15.71,-17.42,-19.79,-23.26,-29.23,-38,-27.38,-21.91,-18.47,-15.94,-13.94,-12.27,-10.84,-9.6,-8.5,-7.52,-6.65,-5.88,-5.19,-4.58,-4.06,-3.6,-3.22,-2.91,-2.65,-2.46,-2.32,-2.24,-2.2,-2.2,-2.25,-2.33,-2.45,-2.62,-2.82,-3.07,-3.37,-3.74,-4.21,-4.79,-5.57,-6.65,-8.24,-10.82],[-16.23,-17.31,-18.93,-21.22,-24.58,-30.01,-33.76,-26.86,-22.04,-18.75,-16.25,-14.22,-12.51,-11.04,-9.74,-8.58,-7.54,-6.61,-5.78,-5.05,-4.4,-3.83,-3.35,-2.94,-2.61,-2.35,-2.16,-2.02,-1.94,-1.9,-1.91,-1.96,-2.05,-2.17,-2.33,-2.52,-2.75,-3.03,-3.36,-3.77,-4.28,-4.95,-5.85,-7.15,-9.19],[-18.14,-19.06,-20.53,-22.66,-25.74,-30,-31.08,-26.25,-22.1,-18.99,-16.54,-14.5,-12.76,-11.23,-9.88,-8.66,-7.56,-6.57,-5.68,-4.89,-4.19,-3.59,-3.08,-2.65,-2.31,-2.04,-1.85,-1.71,-1.64,-1.62,-1.64,-1.7,-1.8,-1.92,-2.08,-2.27,-2.49,-2.75,-3.05,-3.42,-3.87,-4.45,-5.21,-6.3,-7.97],[-20.24,-20.91,-22.14,-23.99,-26.54,-29.32,-29.16,-25.64,-22.11,-19.21,-16.82,-14.79,-13.01,-11.44,-10.02,-8.74,-7.58,-6.52,-5.57,-4.72,-3.97,-3.33,-2.78,-2.34,-1.98,-1.72,-1.53,-1.42,-1.36,-1.35,-1.39,-1.47,-1.58,-1.71,-1.88,-2.06,-2.28,-2.52,-2.81,-3.14,-3.54,-4.05,-4.71,-5.64,-7.03],[-22.42,-22.74,-23.63,-25.05,-26.86,-28.33,-27.7,-25.04,-22.07,-19.41,-17.1,-15.08,-13.28,-11.66,-10.18,-8.83,-7.6,-6.47,-5.45,-4.54,-3.74,-3.05,-2.47,-2.01,-1.65,-1.39,-1.22,-1.12,-1.09,-1.11,-1.17,-1.27,-1.39,-1.54,-1.71,-1.9,-2.11,-2.35,-2.61,-2.92,-3.28,-3.73,-4.31,-5.11,-6.28],[-24.23,-24.23,-24.73,-25.62,-26.68,-27.28,-26.54,-24.5,-22.01,-19.58,-17.37,-15.37,-13.55,-11.89,-10.36,-8.94,-7.63,-6.43,-5.34,-4.35,-3.49,-2.75,-2.15,-1.67,-1.31,-1.06,-0.91,-0.84,-0.84,-0.89,-0.98,-1.1,-1.24,-1.41,-1.59,-1.78,-1.99,-2.22,-2.47,-2.76,-3.09,-3.49,-4,-4.68,-5.68],[-24.87,-24.91,-25.17,-25.64,-26.15,-26.29,-25.6,-24.01,-21.93,-19.75,-17.64,-15.68,-13.85,-12.15,-10.56,-9.07,-7.69,-6.41,-5.23,-4.17,-3.24,-2.46,-1.81,-1.32,-0.97,-0.74,-0.62,-0.59,-0.62,-0.71,-0.83,-0.97,-1.14,-1.32,-1.5,-1.7,-1.91,-2.13,-2.37,-2.64,-2.94,-3.3,-3.75,-4.35,-5.21],[-24.14,-24.62,-24.92,-25.21,-25.45,-25.42,-24.83,-23.58,-21.85,-19.9,-17.92,-16,-14.17,-12.43,-10.79,-9.24,-7.78,-6.42,-5.16,-4.02,-3.02,-2.17,-1.5,-0.99,-0.65,-0.45,-0.37,-0.37,-0.45,-0.57,-0.72,-0.89,-1.08,-1.27,-1.47,-1.67,-1.88,-2.09,-2.32,-2.57,-2.85,-3.17,-3.57,-4.09,-4.84],[-22.78,-23.71,-24.22,-24.54,-24.72,-24.66,-24.2,-23.22,-21.78,-20.05,-18.2,-16.34,-14.52,-12.76,-11.07,-9.46,-7.93,-6.48,-5.13,-3.91,-2.83,-1.93,-1.21,-0.7,-0.37,-0.21,-0.16,-0.22,-0.33,-0.49,-0.67,-0.87,-1.07,-1.27,-1.48,-1.68,-1.89,-2.1,-2.31,-2.54,-2.8,-3.09,-3.44,-3.9,-4.55],[-21.4,-22.62,-23.36,-23.8,-24.02,-24.01,-23.68,-22.92,-21.74,-20.21,-18.5,-16.7,-14.9,-13.13,-11.41,-9.74,-8.14,-6.61,-5.18,-3.87,-2.72,-1.76,-1.01,-0.49,-0.18,-0.04,-0.04,-0.14,-0.29,-0.48,-0.69,-0.91,-1.12,-1.33,-1.54,-1.74,-1.94,-2.14,-2.35,-2.56,-2.79,-3.05,-3.37,-3.77,-4.33],[-20.19,-21.58,-22.51,-23.08,-23.39,-23.47,-23.26,-22.69,-21.71,-20.39,-18.81,-17.09,-15.32,-13.55,-11.8,-10.09,-8.43,-6.84,-5.34,-3.96,-2.73,-1.71,-0.93,-0.4,-0.1,0,-0.04,-0.16,-0.35,-0.56,-0.79,-1.01,-1.24,-1.45,-1.66,-1.85,-2.05,-2.24,-2.42,-2.62,-2.83,-3.06,-3.34,-3.69,-4.19],[-19.2,-20.68,-21.73,-22.43,-22.85,-23.02,-22.93,-22.51,-21.72,-20.57,-19.14,-17.51,-15.79,-14.03,-12.27,-10.53,-8.83,-7.19,-5.63,-4.19,-2.91,-1.85,-1.04,-0.5,-0.21,-0.12,-0.17,-0.32,-0.52,-0.74,-0.97,-1.2,-1.42,-1.63,-1.83,-2.02,-2.2,-2.37,-2.55,-2.72,-2.91,-3.11,-3.36,-3.67,-4.1],[-18.39,-19.93,-21.07,-21.87,-22.39,-22.66,-22.67,-22.39,-21.77,-20.79,-19.49,-17.96,-16.29,-14.56,-12.81,-11.06,-9.34,-7.68,-6.09,-4.62,-3.3,-2.21,-1.38,-0.82,-0.52,-0.43,-0.48,-0.62,-0.81,-1.03,-1.25,-1.47,-1.68,-1.88,-2.06,-2.24,-2.4,-2.56,-2.71,-2.87,-3.03,-3.21,-3.42,-3.69,-4.07],[-17.76,-19.32,-20.53,-21.41,-22.02,-22.38,-22.5,-22.34,-21.86,-21.02,-19.86,-18.44,-16.84,-15.15,-13.42,-11.68,-9.97,-8.3,-6.71,-5.23,-3.92,-2.82,-1.97,-1.39,-1.07,-0.94,-0.96,-1.08,-1.24,-1.43,-1.63,-1.83,-2.01,-2.19,-2.35,-2.51,-2.65,-2.79,-2.92,-3.06,-3.19,-3.35,-3.53,-3.76,-4.1],[-17.28,-18.84,-20.1,-21.05,-21.73,-22.18,-22.39,-22.34,-21.99,-21.29,-20.26,-18.94,-17.43,-15.79,-14.09,-12.39,-10.7,-9.05,-7.49,-6.03,-4.74,-3.64,-2.79,-2.19,-1.82,-1.65,-1.62,-1.68,-1.8,-1.94,-2.1,-2.27,-2.42,-2.57,-2.71,-2.84,-2.96,-3.07,-3.18,-3.29,-3.4,-3.53,-3.68,-3.88,-4.18],[-16.94,-18.5,-19.77,-20.78,-21.53,-22.05,-22.35,-22.4,-22.16,-21.59,-20.68,-19.47,-18.04,-16.47,-14.83,-13.16,-11.51,-9.91,-8.39,-6.98,-5.72,-4.65,-3.8,-3.17,-2.75,-2.52,-2.42,-2.41,-2.47,-2.56,-2.67,-2.79,-2.91,-3.02,-3.13,-3.23,-3.32,-3.41,-3.49,-3.58,-3.66,-3.76,-3.89,-4.06,-4.33],[-16.73,-18.27,-19.56,-20.6,-21.41,-22,-22.38,-22.51,-22.38,-21.92,-21.12,-20.02,-18.68,-17.18,-15.6,-13.99,-12.4,-10.85,-9.39,-8.03,-6.82,-5.78,-4.93,-4.28,-3.81,-3.51,-3.34,-3.26,-3.24,-3.27,-3.33,-3.4,-3.47,-3.54,-3.61,-3.68,-3.74,-3.8,-3.86,-3.91,-3.98,-4.05,-4.15,-4.3,-4.53],[-16.65,-18.15,-19.45,-20.52,-21.38,-22.03,-22.47,-22.69,-22.64,-22.27,-21.58,-20.58,-19.32,-17.9,-16.39,-14.85,-13.32,-11.84,-10.44,-9.15,-7.98,-6.97,-6.13,-5.46,-4.95,-4.59,-4.34,-4.19,-4.11,-4.07,-4.06,-4.08,-4.1,-4.13,-4.16,-4.2,-4.23,-4.25,-4.28,-4.31,-4.35,-4.39,-4.47,-4.59,-4.82],[-16.69,-18.16,-19.45,-20.54,-21.43,-22.13,-22.63,-22.91,-22.93,-22.65,-22.04,-21.13,-19.96,-18.61,-17.18,-15.71,-14.26,-12.85,-11.52,-10.28,-9.17,-8.19,-7.36,-6.67,-6.13,-5.71,-5.41,-5.19,-5.04,-4.94,-4.87,-4.83,-4.81,-4.79,-4.78,-4.78,-4.78,-4.77,-4.77,-4.77,-4.78,-4.81,-4.86,-4.97,-5.18],[-16.87,-18.3,-19.57,-20.66,-21.58,-22.31,-22.86,-23.19,-23.26,-23.04,-22.5,-21.65,-20.56,-19.3,-17.94,-16.55,-15.17,-13.84,-12.58,-11.41,-10.35,-9.41,-8.59,-7.9,-7.33,-6.87,-6.51,-6.24,-6.03,-5.87,-5.75,-5.65,-5.58,-5.52,-5.48,-5.43,-5.4,-5.36,-5.33,-5.31,-5.29,-5.29,-5.33,-5.42,-5.63],[-17.22,-18.58,-19.82,-20.91,-21.83,-22.59,-23.16,-23.51,-23.62,-23.43,-22.93,-22.14,-21.11,-19.92,-18.64,-17.34,-16.04,-14.79,-13.61,-12.51,-11.5,-10.59,-9.8,-9.11,-8.53,-8.04,-7.65,-7.32,-7.06,-6.85,-6.68,-6.54,-6.43,-6.33,-6.24,-6.17,-6.1,-6.04,-5.98,-5.93,-5.89,-5.87,-5.89,-5.98,-6.2],[-17.75,-19.04,-20.23,-21.29,-22.21,-22.96,-23.53,-23.89,-23.99,-23.8,-23.31,-22.55,-21.57,-20.46,-19.26,-18.05,-16.84,-15.68,-14.58,-13.54,-12.6,-11.74,-10.97,-10.3,-9.71,-9.21,-8.79,-8.44,-8.14,-7.89,-7.68,-7.5,-7.35,-7.22,-7.1,-6.99,-6.89,-6.81,-6.72,-6.65,-6.6,-6.57,-6.58,-6.67,-6.91],[-18.51,-19.71,-20.84,-21.85,-22.72,-23.44,-23.98,-24.29,-24.35,-24.12,-23.6,-22.85,-21.92,-20.88,-19.77,-18.65,-17.54,-16.47,-15.46,-14.51,-13.63,-12.82,-12.1,-11.45,-10.88,-10.38,-9.95,-9.58,-9.25,-8.98,-8.74,-8.53,-8.35,-8.19,-8.05,-7.92,-7.8,-7.69,-7.59,-7.51,-7.44,-7.4,-7.42,-7.53,-7.8],[-19.59,-20.67,-21.69,-22.63,-23.43,-24.07,-24.51,-24.72,-24.67,-24.35,-23.79,-23.03,-22.13,-21.16,-20.14,-19.12,-18.12,-17.15,-16.24,-15.37,-14.57,-13.83,-13.16,-12.56,-12.01,-11.53,-11.11,-10.74,-10.41,-10.12,-9.87,-9.65,-9.45,-9.28,-9.12,-8.97,-8.84,-8.72,-8.61,-8.52,-8.46,-8.43,-8.46,-8.6,-8.94],[-21.12,-22.02,-22.91,-23.7,-24.37,-24.85,-25.12,-25.14,-24.91,-24.46,-23.82,-23.04,-22.18,-21.27,-20.35,-19.44,-18.55,-17.7,-16.89,-16.13,-15.42,-14.76,-14.16,-13.61,-13.11,-12.67,-12.27,-11.92,-11.6,-11.33,-11.08,-10.86,-10.66,-10.49,-10.33,-10.19,-10.06,-9.94,-9.84,-9.76,-9.71,-9.71,-9.78,-9.99,-10.43],[-23.32,-24,-24.67,-25.24,-25.64,-25.84,-25.79,-25.52,-25.04,-24.41,-23.68,-22.88,-22.05,-21.22,-20.4,-19.6,-18.83,-18.1,-17.41,-16.75,-16.15,-15.59,-15.07,-14.6,-14.17,-13.78,-13.44,-13.12,-12.85,-12.6,-12.38,-12.19,-12.02,-11.86,-11.73,-11.61,-11.51,-11.42,-11.36,-11.32,-11.31,-11.37,-11.53,-11.85,-12.46],[-26.62,-27.03,-27.37,-27.53,-27.42,-27.06,-26.49,-25.78,-25,-24.18,-23.35,-22.54,-21.75,-21,-20.28,-19.59,-18.94,-18.34,-17.77,-17.24,-16.75,-16.3,-15.88,-15.51,-15.17,-14.87,-14.6,-14.36,-14.15,-13.96,-13.81,-13.67,-13.56,-13.46,-13.39,-13.33,-13.3,-13.29,-13.3,-13.36,-13.46,-13.66,-13.98,-14.53,-15.45],[-30.64,-31.82,-32.14,-31.38,-30,-28.51,-27.12,-25.86,-24.75,-23.75,-22.85,-22.04,-21.3,-20.62,-19.99,-19.42,-18.89,-18.41,-17.97,-17.56,-17.2,-16.87,-16.58,-16.32,-16.1,-15.91,-15.75,-15.62,-15.51,-15.44,-15.38,-15.36,-15.36,-15.38,-15.43,-15.51,-15.62,-15.77,-15.97,-16.24,-16.6,-17.1,-17.83,-18.92,-20.62],[-28.62,-32.86,-40.2,-40.55,-33.79,-29.99,-27.5,-25.69,-24.28,-23.15,-22.2,-21.4,-20.7,-20.09,-19.56,-19.09,-18.68,-18.32,-18,-17.73,-17.5,-17.31,-17.15,-17.03,-16.95,-16.9,-16.89,-16.91,-16.96,-17.05,-17.18,-17.34,-17.54,-17.79,-18.09,-18.45,-18.88,-19.41,-20.06,-20.88,-21.96,-23.44,-25.59,-29.02,-35.24],[-23.52,-26.63,-31.37,-38.67,-36.2,-30.68,-27.4,-25.2,-23.61,-22.39,-21.43,-20.64,-19.99,-19.45,-19,-18.63,-18.32,-18.07,-17.87,-17.73,-17.63,-17.58,-17.57,-17.61,-17.69,-17.82,-18,-18.23,-18.51,-18.86,-19.27,-19.76,-20.34,-21.02,-21.84,-22.83,-24.04,-25.53,-27.34,-29.31,-30.44,-29.24,-26.58,-23.97,-21.85],[-19.65,-22,-25.16,-29.05,-31.52,-29.55,-26.66,-24.43,-22.78,-21.53,-20.56,-19.8,-19.19,-18.71,-18.33,-18.04,-17.82,-17.67,-17.58,-17.55,-17.59,-17.68,-17.82,-18.03,-18.31,-18.65,-19.08,-19.59,-20.2,-20.94,-21.82,-22.88,-24.17,-25.7,-27.44,-29.02,-29.36,-27.82,-25.39,-22.97,-20.81,-18.94,-17.37,-16.12,-15.22],[-16.75,-18.68,-21.18,-24.15,-26.77,-27.12,-25.39,-23.44,-21.83,-20.59,-19.63,-18.89,-18.32,-17.88,-17.56,-17.33,-17.18,-17.12,-17.13,-17.21,-17.36,-17.59,-17.89,-18.28,-18.77,-19.37,-20.1,-20.99,-22.08,-23.42,-25.09,-27.09,-29.12,-29.8,-28.02,-25.22,-22.57,-20.26,-18.27,-16.54,-15.03,-13.74,-12.68,-11.88,-11.4],[-14.49,-16.16,-18.29,-20.8,-23.25,-24.49,-23.84,-22.32,-20.84,-19.63,-18.68,-17.95,-17.39,-16.98,-16.7,-16.52,-16.43,-16.43,-16.52,-16.69,-16.95,-17.3,-17.76,-18.33,-19.05,-19.93,-21.04,-22.43,-24.22,-26.54,-29.29,-30.78,-28.54,-25.07,-22.04,-19.54,-17.43,-15.61,-14.03,-12.64,-11.43,-10.41,-9.59,-9.03,-8.76],[-12.7,-14.2,-16.09,-18.3,-20.58,-22.17,-22.25,-21.19,-19.87,-18.69,-17.74,-17,-16.44,-16.04,-15.77,-15.62,-15.57,-15.61,-15.76,-16,-16.35,-16.81,-17.4,-18.15,-19.09,-20.3,-21.85,-23.93,-26.8,-30.6,-31.88,-27.67,-23.57,-20.42,-17.91,-15.83,-14.05,-12.5,-11.14,-9.94,-8.92,-8.06,-7.41,-6.98,-6.82],[-11.29,-12.7,-14.43,-16.44,-18.56,-20.27,-20.84,-20.19,-19.02,-17.86,-16.88,-16.1,-15.51,-15.09,-14.8,-14.65,-14.6,-14.67,-14.85,-15.14,-15.55,-16.09,-16.8,-17.7,-18.86,-20.39,-22.46,-25.46,-30.19,-34.68,-28.61,-23.48,-19.94,-17.25,-15.08,-13.25,-11.67,-10.3,-9.09,-8.05,-7.15,-6.42,-5.86,-5.51,-5.39]],"zMin":-25.11,"zMax":0},"surfScs":{"uNorm":[-1.35,-1.2886,-1.2273,-1.1659,-1.1045,-1.0432,-0.9818,-0.9205,-0.8591,-0.7977,-0.7364,-0.675,-0.6136,-0.5523,-0.4909,-0.4295,-0.3682,-0.3068,-0.2455,-0.1841,-0.1227,-0.0614,0,0.0614,0.1227,0.1841,0.2455,0.3068,0.3682,0.4295,0.4909,0.5523,0.6136,0.675,0.7364,0.7977,0.8591,0.9205,0.9818,1.0432,1.1045,1.1659,1.2273,1.2886,1.35],"vNorm":[-1.35,-1.2886,-1.2273,-1.1659,-1.1045,-1.0432,-0.9818,-0.9205,-0.8591,-0.7977,-0.7364,-0.675,-0.6136,-0.5523,-0.4909,-0.4295,-0.3682,-0.3068,-0.2455,-0.1841,-0.1227,-0.0614,0,0.0614,0.1227,0.1841,0.2455,0.3068,0.3682,0.4295,0.4909,0.5523,0.6136,0.675,0.7364,0.7977,0.8591,0.9205,0.9818,1.0432,1.1045,1.1659,1.2273,1.2886,1.35],"zDb":[[-19.24,-18.4,-17.61,-16.88,-16.2,-15.57,-14.99,-14.44,-13.94,-13.47,-13.03,-12.62,-12.24,-11.89,-11.56,-11.25,-10.97,-10.7,-10.45,-10.22,-10,-9.8,-9.62,-9.45,-9.29,-9.15,-9.02,-8.9,-8.79,-8.7,-8.62,-8.55,-8.49,-8.45,-8.41,-8.39,-8.38,-8.39,-8.41,-8.44,-8.49,-8.55,-8.62,-8.72,-8.83],[-16.85,-16.19,-15.54,-14.92,-14.33,-13.76,-13.22,-12.72,-12.24,-11.79,-11.36,-10.96,-10.59,-10.23,-9.9,-9.59,-9.29,-9.02,-8.76,-8.52,-8.29,-8.08,-7.88,-7.69,-7.52,-7.36,-7.21,-7.08,-6.95,-6.84,-6.74,-6.64,-6.56,-6.49,-6.44,-6.39,-6.35,-6.32,-6.3,-6.3,-6.3,-6.32,-6.35,-6.39,-6.44],[-15.21,-14.64,-14.07,-13.5,-12.95,-12.42,-11.91,-11.42,-10.95,-10.5,-10.08,-9.68,-9.3,-8.94,-8.6,-8.28,-7.97,-7.69,-7.42,-7.17,-6.93,-6.71,-6.5,-6.3,-6.12,-5.95,-5.79,-5.65,-5.51,-5.39,-5.28,-5.18,-5.09,-5.01,-4.94,-4.88,-4.83,-4.79,-4.76,-4.74,-4.73,-4.73,-4.74,-4.76,-4.79],[-14.06,-13.54,-13,-12.47,-11.94,-11.42,-10.92,-10.43,-9.96,-9.51,-9.08,-8.67,-8.28,-7.91,-7.56,-7.23,-6.92,-6.62,-6.34,-6.08,-5.83,-5.6,-5.38,-5.18,-4.99,-4.82,-4.65,-4.5,-4.37,-4.24,-4.13,-4.03,-3.93,-3.85,-3.78,-3.72,-3.68,-3.64,-3.61,-3.59,-3.58,-3.57,-3.58,-3.6,-3.62],[-13.24,-12.75,-12.24,-11.72,-11.2,-10.68,-10.17,-9.68,-9.21,-8.75,-8.31,-7.88,-7.48,-7.1,-6.73,-6.39,-6.06,-5.76,-5.47,-5.19,-4.94,-4.7,-4.47,-4.27,-4.07,-3.9,-3.73,-3.58,-3.44,-3.32,-3.21,-3.11,-3.02,-2.95,-2.89,-2.83,-2.79,-2.76,-2.74,-2.72,-2.72,-2.73,-2.74,-2.76,-2.8],[-12.66,-12.18,-11.68,-11.17,-10.65,-10.13,-9.62,-9.12,-8.63,-8.16,-7.7,-7.26,-6.85,-6.45,-6.07,-5.71,-5.37,-5.05,-4.75,-4.47,-4.2,-3.96,-3.73,-3.52,-3.32,-3.14,-2.98,-2.83,-2.7,-2.58,-2.47,-2.38,-2.3,-2.24,-2.18,-2.14,-2.11,-2.09,-2.08,-2.08,-2.09,-2.1,-2.13,-2.17,-2.21],[-12.25,-11.78,-11.29,-10.77,-10.25,-9.73,-9.21,-8.69,-8.19,-7.7,-7.23,-6.78,-6.35,-5.93,-5.54,-5.17,-4.81,-4.48,-4.17,-3.88,-3.6,-3.35,-3.12,-2.9,-2.7,-2.52,-2.36,-2.22,-2.09,-1.98,-1.88,-1.8,-1.73,-1.68,-1.64,-1.61,-1.59,-1.58,-1.58,-1.6,-1.62,-1.65,-1.69,-1.74,-1.79],[-11.96,-11.5,-11.01,-10.49,-9.97,-9.43,-8.9,-8.38,-7.86,-7.36,-6.88,-6.41,-5.96,-5.53,-5.12,-4.73,-4.36,-4.02,-3.69,-3.39,-3.11,-2.85,-2.61,-2.39,-2.2,-2.02,-1.86,-1.72,-1.6,-1.5,-1.41,-1.34,-1.28,-1.24,-1.21,-1.19,-1.19,-1.2,-1.21,-1.24,-1.27,-1.32,-1.37,-1.43,-1.5],[-11.76,-11.3,-10.81,-10.3,-9.77,-9.23,-8.69,-8.15,-7.62,-7.11,-6.61,-6.12,-5.66,-5.21,-4.79,-4.38,-4,-3.64,-3.31,-3,-2.71,-2.44,-2.2,-1.98,-1.78,-1.61,-1.45,-1.32,-1.21,-1.11,-1.03,-0.97,-0.93,-0.9,-0.88,-0.88,-0.89,-0.91,-0.94,-0.97,-1.02,-1.08,-1.14,-1.21,-1.29],[-11.62,-11.17,-10.68,-10.16,-9.63,-9.08,-8.53,-7.99,-7.45,-6.92,-6.41,-5.91,-5.43,-4.97,-4.53,-4.11,-3.72,-3.35,-3,-2.68,-2.38,-2.11,-1.87,-1.64,-1.45,-1.27,-1.12,-1,-0.89,-0.8,-0.73,-0.68,-0.65,-0.63,-0.63,-0.64,-0.66,-0.69,-0.73,-0.78,-0.84,-0.91,-0.98,-1.06,-1.15],[-11.53,-11.08,-10.6,-10.08,-9.54,-8.99,-8.43,-7.88,-7.33,-6.79,-6.26,-5.75,-5.26,-4.78,-4.33,-3.9,-3.49,-3.11,-2.76,-2.43,-2.12,-1.85,-1.6,-1.37,-1.18,-1.01,-0.86,-0.74,-0.64,-0.56,-0.5,-0.46,-0.44,-0.43,-0.44,-0.46,-0.49,-0.53,-0.58,-0.65,-0.71,-0.79,-0.87,-0.96,-1.05],[-11.47,-11.03,-10.55,-10.03,-9.49,-8.94,-8.38,-7.81,-7.25,-6.7,-6.17,-5.64,-5.14,-4.65,-4.18,-3.74,-3.32,-2.93,-2.57,-2.23,-1.92,-1.64,-1.39,-1.16,-0.97,-0.8,-0.65,-0.54,-0.44,-0.37,-0.32,-0.29,-0.28,-0.28,-0.3,-0.33,-0.37,-0.42,-0.48,-0.55,-0.63,-0.71,-0.8,-0.89,-0.99],[-11.44,-11.01,-10.53,-10.01,-9.47,-8.91,-8.35,-7.78,-7.21,-6.65,-6.11,-5.57,-5.05,-4.56,-4.08,-3.63,-3.2,-2.8,-2.42,-2.08,-1.76,-1.48,-1.22,-1,-0.8,-0.64,-0.5,-0.38,-0.3,-0.23,-0.19,-0.17,-0.16,-0.17,-0.2,-0.24,-0.29,-0.35,-0.42,-0.49,-0.58,-0.66,-0.76,-0.86,-0.96],[-11.43,-11.01,-10.53,-10.02,-9.48,-8.92,-8.35,-7.77,-7.2,-6.64,-6.08,-5.54,-5.01,-4.5,-4.01,-3.55,-3.11,-2.7,-2.32,-1.97,-1.65,-1.36,-1.1,-0.88,-0.68,-0.52,-0.38,-0.27,-0.19,-0.13,-0.1,-0.08,-0.08,-0.1,-0.13,-0.18,-0.24,-0.3,-0.38,-0.46,-0.55,-0.64,-0.74,-0.84,-0.95],[-11.44,-11.02,-10.55,-10.04,-9.5,-8.94,-8.37,-7.79,-7.21,-6.64,-6.08,-5.53,-4.99,-4.48,-3.98,-3.51,-3.06,-2.65,-2.26,-1.9,-1.57,-1.28,-1.02,-0.79,-0.6,-0.43,-0.3,-0.2,-0.12,-0.07,-0.04,-0.03,-0.04,-0.06,-0.1,-0.15,-0.21,-0.29,-0.37,-0.45,-0.54,-0.64,-0.74,-0.85,-0.95],[-11.47,-11.05,-10.58,-10.08,-9.54,-8.98,-8.41,-7.83,-7.25,-6.67,-6.1,-5.54,-5,-4.48,-3.98,-3.5,-3.04,-2.62,-2.22,-1.86,-1.53,-1.23,-0.97,-0.74,-0.55,-0.39,-0.25,-0.15,-0.08,-0.03,-0.01,0,-0.01,-0.04,-0.09,-0.15,-0.21,-0.29,-0.37,-0.46,-0.56,-0.66,-0.76,-0.86,-0.97],[-11.5,-11.09,-10.63,-10.13,-9.6,-9.04,-8.46,-7.88,-7.3,-6.72,-6.14,-5.58,-5.03,-4.5,-4,-3.51,-3.05,-2.62,-2.22,-1.85,-1.52,-1.22,-0.95,-0.72,-0.53,-0.37,-0.24,-0.14,-0.07,-0.02,0,0,-0.02,-0.05,-0.1,-0.16,-0.23,-0.31,-0.4,-0.49,-0.59,-0.69,-0.79,-0.9,-1.01],[-11.55,-11.15,-10.69,-10.19,-9.66,-9.11,-8.53,-7.95,-7.37,-6.78,-6.21,-5.64,-5.09,-4.55,-4.04,-3.55,-3.08,-2.65,-2.24,-1.87,-1.53,-1.23,-0.96,-0.73,-0.54,-0.38,-0.25,-0.15,-0.08,-0.04,-0.02,-0.02,-0.04,-0.08,-0.13,-0.19,-0.27,-0.35,-0.44,-0.53,-0.63,-0.73,-0.83,-0.94,-1.05],[-11.6,-11.21,-10.76,-10.27,-9.74,-9.19,-8.62,-8.04,-7.45,-6.87,-6.29,-5.72,-5.16,-4.62,-4.1,-3.61,-3.14,-2.7,-2.29,-1.91,-1.57,-1.27,-1,-0.77,-0.57,-0.41,-0.28,-0.19,-0.12,-0.08,-0.06,-0.07,-0.09,-0.13,-0.18,-0.24,-0.32,-0.4,-0.49,-0.58,-0.68,-0.78,-0.89,-0.99,-1.1],[-11.66,-11.28,-10.84,-10.35,-9.83,-9.28,-8.72,-8.14,-7.55,-6.96,-6.38,-5.81,-5.25,-4.71,-4.19,-3.69,-3.22,-2.77,-2.36,-1.98,-1.64,-1.33,-1.06,-0.83,-0.63,-0.47,-0.34,-0.25,-0.18,-0.14,-0.12,-0.13,-0.15,-0.19,-0.25,-0.31,-0.39,-0.47,-0.56,-0.65,-0.75,-0.85,-0.95,-1.05,-1.16],[-11.74,-11.36,-10.93,-10.45,-9.93,-9.39,-8.83,-8.25,-7.66,-7.08,-6.5,-5.92,-5.36,-4.82,-4.3,-3.8,-3.32,-2.87,-2.46,-2.08,-1.73,-1.42,-1.15,-0.92,-0.72,-0.55,-0.43,-0.33,-0.26,-0.22,-0.21,-0.21,-0.24,-0.28,-0.33,-0.39,-0.47,-0.55,-0.64,-0.73,-0.82,-0.92,-1.02,-1.13,-1.23],[-11.82,-11.45,-11.03,-10.56,-10.05,-9.51,-8.95,-8.37,-7.79,-7.21,-6.63,-6.05,-5.49,-4.95,-4.42,-3.92,-3.44,-3,-2.58,-2.2,-1.85,-1.54,-1.26,-1.03,-0.83,-0.66,-0.53,-0.44,-0.37,-0.33,-0.31,-0.31,-0.34,-0.38,-0.43,-0.49,-0.56,-0.64,-0.73,-0.82,-0.91,-1.01,-1.11,-1.21,-1.31],[-11.91,-11.55,-11.14,-10.68,-10.18,-9.64,-9.09,-8.52,-7.94,-7.36,-6.78,-6.2,-5.64,-5.1,-4.57,-4.07,-3.59,-3.14,-2.72,-2.34,-1.99,-1.68,-1.4,-1.16,-0.96,-0.8,-0.67,-0.57,-0.5,-0.45,-0.44,-0.44,-0.46,-0.49,-0.54,-0.61,-0.68,-0.75,-0.84,-0.92,-1.01,-1.11,-1.2,-1.3,-1.39],[-12.01,-11.66,-11.26,-10.81,-10.32,-9.79,-9.24,-8.67,-8.1,-7.52,-6.94,-6.37,-5.82,-5.27,-4.75,-4.24,-3.76,-3.31,-2.9,-2.51,-2.16,-1.84,-1.57,-1.33,-1.12,-0.96,-0.82,-0.72,-0.65,-0.6,-0.58,-0.58,-0.6,-0.63,-0.68,-0.74,-0.8,-0.88,-0.96,-1.04,-1.13,-1.22,-1.31,-1.4,-1.49],[-12.12,-11.79,-11.4,-10.95,-10.47,-9.95,-9.41,-8.85,-8.28,-7.71,-7.13,-6.57,-6.01,-5.47,-4.94,-4.44,-3.96,-3.51,-3.1,-2.71,-2.36,-2.04,-1.76,-1.52,-1.32,-1.15,-1.01,-0.9,-0.83,-0.78,-0.75,-0.75,-0.76,-0.79,-0.83,-0.89,-0.95,-1.02,-1.09,-1.17,-1.25,-1.34,-1.42,-1.51,-1.6],[-12.24,-11.92,-11.55,-11.12,-10.64,-10.14,-9.6,-9.05,-8.48,-7.92,-7.35,-6.78,-6.23,-5.69,-5.17,-4.67,-4.19,-3.74,-3.33,-2.94,-2.59,-2.27,-1.99,-1.75,-1.54,-1.36,-1.22,-1.12,-1.04,-0.98,-0.95,-0.94,-0.95,-0.97,-1.01,-1.06,-1.11,-1.18,-1.25,-1.32,-1.4,-1.48,-1.56,-1.64,-1.72],[-12.38,-12.08,-11.71,-11.3,-10.84,-10.34,-9.81,-9.27,-8.71,-8.15,-7.59,-7.03,-6.48,-5.94,-5.43,-4.93,-4.45,-4.01,-3.59,-3.2,-2.85,-2.53,-2.25,-2.01,-1.79,-1.62,-1.47,-1.36,-1.27,-1.21,-1.18,-1.16,-1.16,-1.18,-1.21,-1.25,-1.3,-1.36,-1.42,-1.49,-1.56,-1.63,-1.71,-1.78,-1.85],[-12.54,-12.25,-11.9,-11.5,-11.05,-10.57,-10.05,-9.52,-8.97,-8.42,-7.86,-7.31,-6.76,-6.23,-5.72,-5.22,-4.75,-4.31,-3.89,-3.51,-3.16,-2.84,-2.55,-2.3,-2.09,-1.91,-1.76,-1.64,-1.55,-1.48,-1.44,-1.41,-1.41,-1.42,-1.44,-1.47,-1.52,-1.57,-1.62,-1.68,-1.74,-1.81,-1.87,-1.94,-2.01],[-12.71,-12.45,-12.12,-11.73,-11.3,-10.82,-10.32,-9.8,-9.26,-8.72,-8.17,-7.62,-7.09,-6.56,-6.05,-5.56,-5.1,-4.66,-4.24,-3.86,-3.51,-3.19,-2.9,-2.65,-2.43,-2.24,-2.09,-1.96,-1.86,-1.79,-1.74,-1.7,-1.69,-1.69,-1.7,-1.73,-1.76,-1.8,-1.85,-1.9,-1.95,-2.01,-2.06,-2.12,-2.18],[-12.91,-12.67,-12.36,-11.99,-11.57,-11.12,-10.63,-10.12,-9.59,-9.06,-8.52,-7.99,-7.46,-6.94,-6.44,-5.95,-5.49,-5.05,-4.64,-4.26,-3.91,-3.59,-3.3,-3.05,-2.82,-2.63,-2.47,-2.33,-2.22,-2.14,-2.08,-2.04,-2.01,-2,-2,-2.02,-2.04,-2.07,-2.11,-2.15,-2.19,-2.23,-2.28,-2.33,-2.37],[-13.15,-12.92,-12.63,-12.29,-11.89,-11.46,-10.99,-10.49,-9.98,-9.46,-8.93,-8.4,-7.88,-7.38,-6.88,-6.4,-5.95,-5.51,-5.11,-4.73,-4.37,-4.05,-3.76,-3.5,-3.27,-3.08,-2.91,-2.76,-2.64,-2.55,-2.48,-2.42,-2.39,-2.36,-2.35,-2.35,-2.36,-2.38,-2.4,-2.43,-2.46,-2.49,-2.53,-2.56,-2.6],[-13.41,-13.22,-12.96,-12.64,-12.26,-11.85,-11.4,-10.92,-10.42,-9.92,-9.4,-8.89,-8.38,-7.88,-7.4,-6.93,-6.48,-6.05,-5.64,-5.26,-4.91,-4.59,-4.3,-4.04,-3.8,-3.59,-3.41,-3.26,-3.13,-3.02,-2.94,-2.87,-2.82,-2.78,-2.76,-2.75,-2.74,-2.74,-2.75,-2.76,-2.78,-2.8,-2.82,-2.84,-2.86],[-13.73,-13.57,-13.34,-13.04,-12.7,-12.31,-11.88,-11.42,-10.95,-10.46,-9.96,-9.46,-8.96,-8.48,-8,-7.54,-7.09,-6.67,-6.27,-5.9,-5.55,-5.22,-4.93,-4.66,-4.41,-4.2,-4.01,-3.84,-3.7,-3.58,-3.48,-3.4,-3.33,-3.28,-3.23,-3.2,-3.18,-3.17,-3.16,-3.16,-3.16,-3.16,-3.16,-3.17,-3.17],[-14.11,-13.98,-13.79,-13.53,-13.22,-12.86,-12.46,-12.02,-11.57,-11.1,-10.62,-10.14,-9.66,-9.18,-8.71,-8.26,-7.83,-7.41,-7.01,-6.64,-6.29,-5.96,-5.66,-5.39,-5.14,-4.91,-4.71,-4.53,-4.38,-4.24,-4.12,-4.02,-3.93,-3.86,-3.8,-3.75,-3.71,-3.67,-3.65,-3.62,-3.6,-3.59,-3.57,-3.55,-3.54],[-14.56,-14.48,-14.33,-14.12,-13.84,-13.52,-13.15,-12.75,-12.32,-11.88,-11.42,-10.95,-10.49,-10.03,-9.57,-9.13,-8.71,-8.29,-7.9,-7.53,-7.18,-6.85,-6.54,-6.26,-6,-5.76,-5.55,-5.35,-5.18,-5.02,-4.89,-4.76,-4.66,-4.56,-4.48,-4.4,-4.34,-4.28,-4.23,-4.18,-4.14,-4.1,-4.06,-4.02,-3.99],[-15.13,-15.1,-15.01,-14.84,-14.62,-14.34,-14.01,-13.65,-13.25,-12.83,-12.4,-11.96,-11.51,-11.07,-10.63,-10.19,-9.78,-9.37,-8.98,-8.61,-8.26,-7.92,-7.61,-7.32,-7.05,-6.79,-6.56,-6.35,-6.15,-5.98,-5.82,-5.67,-5.54,-5.41,-5.3,-5.2,-5.11,-5.03,-4.95,-4.87,-4.8,-4.73,-4.67,-4.6,-4.53],[-15.84,-15.88,-15.85,-15.75,-15.59,-15.37,-15.09,-14.78,-14.42,-14.04,-13.64,-13.22,-12.79,-12.37,-11.94,-11.52,-11.11,-10.71,-10.32,-9.94,-9.59,-9.25,-8.92,-8.62,-8.33,-8.06,-7.81,-7.57,-7.36,-7.15,-6.96,-6.79,-6.62,-6.47,-6.33,-6.2,-6.07,-5.96,-5.84,-5.73,-5.63,-5.53,-5.43,-5.32,-5.22],[-16.75,-16.88,-16.95,-16.94,-16.86,-16.71,-16.51,-16.25,-15.95,-15.61,-15.25,-14.86,-14.46,-14.05,-13.64,-13.23,-12.82,-12.42,-12.03,-11.65,-11.28,-10.93,-10.59,-10.27,-9.96,-9.67,-9.39,-9.12,-8.87,-8.64,-8.42,-8.21,-8.01,-7.82,-7.64,-7.46,-7.3,-7.14,-6.99,-6.84,-6.69,-6.54,-6.4,-6.25,-6.11],[-17.96,-18.23,-18.42,-18.54,-18.58,-18.54,-18.43,-18.26,-18.04,-17.76,-17.45,-17.1,-16.73,-16.34,-15.94,-15.53,-15.12,-14.72,-14.32,-13.92,-13.53,-13.16,-12.8,-12.44,-12.1,-11.78,-11.46,-11.16,-10.87,-10.59,-10.32,-10.07,-9.82,-9.58,-9.35,-9.13,-8.91,-8.7,-8.49,-8.29,-8.09,-7.89,-7.69,-7.49,-7.29],[-19.66,-20.11,-20.5,-20.82,-21.05,-21.2,-21.26,-21.24,-21.14,-20.96,-20.72,-20.43,-20.09,-19.72,-19.32,-18.91,-18.48,-18.05,-17.62,-17.18,-16.76,-16.33,-15.92,-15.52,-15.12,-14.74,-14.36,-14,-13.65,-13.3,-12.97,-12.64,-12.33,-12.02,-11.72,-11.42,-11.13,-10.85,-10.57,-10.29,-10.01,-9.74,-9.46,-9.19,-8.91],[-22.17,-22.97,-23.73,-24.45,-25.09,-25.65,-26.09,-26.41,-26.59,-26.63,-26.54,-26.33,-26.02,-25.63,-25.18,-24.69,-24.17,-23.63,-23.08,-22.53,-21.98,-21.44,-20.91,-20.38,-19.86,-19.36,-18.86,-18.38,-17.91,-17.44,-16.99,-16.55,-16.11,-15.69,-15.27,-14.85,-14.45,-14.04,-13.64,-13.25,-12.85,-12.46,-12.07,-11.67,-11.28],[-26.42,-28.06,-29.89,-31.97,-34.36,-37.09,-39.94,-41.68,-40.96,-38.98,-37.05,-35.45,-34.15,-33.09,-32.21,-31.47,-30.82,-30.25,-29.73,-29.25,-28.78,-28.33,-27.88,-27.41,-26.94,-26.44,-25.93,-25.39,-24.84,-24.27,-23.69,-23.09,-22.48,-21.87,-21.26,-20.64,-20.02,-19.4,-18.78,-18.16,-17.55,-16.93,-16.32,-15.71,-15.1],[-37.01,-45.33,-45.71,-37.82,-33.77,-31.16,-29.26,-27.81,-26.65,-25.7,-24.92,-24.26,-23.7,-23.22,-22.82,-22.48,-22.2,-21.97,-21.78,-21.63,-21.53,-21.46,-21.43,-21.43,-21.46,-21.53,-21.63,-21.77,-21.94,-22.14,-22.38,-22.65,-22.95,-23.27,-23.61,-23.95,-24.27,-24.55,-24.74,-24.78,-24.65,-24.31,-23.77,-23.04,-22.18],[-32.36,-29.36,-27.18,-25.49,-24.13,-22.99,-22.03,-21.2,-20.48,-19.85,-19.29,-18.79,-18.35,-17.96,-17.61,-17.3,-17.02,-16.78,-16.56,-16.37,-16.21,-16.07,-15.96,-15.87,-15.8,-15.75,-15.72,-15.72,-15.74,-15.78,-15.85,-15.94,-16.05,-16.2,-16.37,-16.58,-16.82,-17.11,-17.43,-17.81,-18.25,-18.74,-19.32,-19.98,-20.73],[-24.08,-22.71,-21.54,-20.52,-19.62,-18.82,-18.11,-17.46,-16.88,-16.36,-15.88,-15.44,-15.04,-14.68,-14.34,-14.03,-13.75,-13.5,-13.26,-13.05,-12.86,-12.68,-12.52,-12.39,-12.26,-12.16,-12.06,-11.99,-11.93,-11.89,-11.86,-11.85,-11.85,-11.87,-11.91,-11.97,-12.05,-12.14,-12.26,-12.41,-12.58,-12.78,-13.01,-13.28,-13.59]],"zMin":-16.57,"zMax":0}},"heroBeamCutsAndAperture":{"ptnbwMrad":25,"nnbwMrad":50,"taperLoss25Db":-0.86,"taperLoss35Db":-1.85,"uNorm":[-2.8,-2.7767,-2.7533,-2.73,-2.7067,-2.6833,-2.66,-2.6367,-2.6133,-2.59,-2.5667,-2.5433,-2.52,-2.4967,-2.4733,-2.45,-2.4267,-2.4033,-2.38,-2.3567,-2.3333,-2.31,-2.2867,-2.2633,-2.24,-2.2167,-2.1933,-2.17,-2.1467,-2.1233,-2.1,-2.0767,-2.0533,-2.03,-2.0067,-1.9833,-1.96,-1.9367,-1.9133,-1.89,-1.8667,-1.8433,-1.82,-1.7967,-1.7733,-1.75,-1.7267,-1.7033,-1.68,-1.6567,-1.6333,-1.61,-1.5867,-1.5633,-1.54,-1.5167,-1.4933,-1.47,-1.4467,-1.4233,-1.4,-1.3767,-1.3533,-1.33,-1.3067,-1.2833,-1.26,-1.2367,-1.2133,-1.19,-1.1667,-1.1433,-1.12,-1.0967,-1.0733,-1.05,-1.0267,-1.0033,-0.98,-0.9567,-0.9333,-0.91,-0.8867,-0.8633,-0.84,-0.8167,-0.7933,-0.77,-0.7467,-0.7233,-0.7,-0.6767,-0.6533,-0.63,-0.6067,-0.5833,-0.56,-0.5367,-0.5133,-0.49,-0.4667,-0.4433,-0.42,-0.3967,-0.3733,-0.35,-0.3267,-0.3033,-0.28,-0.2567,-0.2333,-0.21,-0.1867,-0.1633,-0.14,-0.1167,-0.0933,-0.07,-0.0467,-0.0233,0,0.0233,0.0467,0.07,0.0933,0.1167,0.14,0.1633,0.1867,0.21,0.2333,0.2567,0.28,0.3033,0.3267,0.35,0.3733,0.3967,0.42,0.4433,0.4667,0.49,0.5133,0.5367,0.56,0.5833,0.6067,0.63,0.6533,0.6767,0.7,0.7233,0.7467,0.77,0.7933,0.8167,0.84,0.8633,0.8867,0.91,0.9333,0.9567,0.98,1.0033,1.0267,1.05,1.0733,1.0967,1.12,1.1433,1.1667,1.19,1.2133,1.2367,1.26,1.2833,1.3067,1.33,1.3533,1.3767,1.4,1.4233,1.4467,1.47,1.4933,1.5167,1.54,1.5633,1.5867,1.61,1.6333,1.6567,1.68,1.7033,1.7267,1.75,1.7733,1.7967,1.82,1.8433,1.8667,1.89,1.9133,1.9367,1.96,1.9833,2.0067,2.03,2.0533,2.0767,2.1,2.1233,2.1467,2.17,2.1933,2.2167,2.24,2.2633,2.2867,2.31,2.3333,2.3567,2.38,2.4033,2.4267,2.45,2.4733,2.4967,2.52,2.5433,2.5667,2.59,2.6133,2.6367,2.66,2.6833,2.7067,2.73,2.7533,2.7767,2.8],"sincUDb":[-23.5,-22.62,-21.84,-21.16,-20.57,-20.04,-19.59,-19.19,-18.85,-18.56,-18.32,-18.13,-17.99,-17.89,-17.84,-17.83,-17.88,-17.97,-18.11,-18.3,-18.55,-18.86,-19.24,-19.7,-20.24,-20.88,-21.64,-22.54,-23.62,-24.94,-26.59,-28.74,-31.75,-36.62,-49.57,-41.51,-33.83,-29.77,-26.99,-24.87,-23.18,-21.77,-20.56,-19.52,-18.61,-17.81,-17.11,-16.48,-15.92,-15.43,-14.99,-14.61,-14.28,-14,-13.76,-13.57,-13.43,-13.33,-13.27,-13.26,-13.3,-13.39,-13.53,-13.72,-13.98,-14.3,-14.7,-15.18,-15.76,-16.46,-17.3,-18.33,-19.61,-21.23,-23.39,-26.48,-31.72,-49.57,-33.81,-26.91,-22.99,-20.21,-18.05,-16.28,-14.77,-13.46,-12.3,-11.26,-10.33,-9.47,-8.69,-7.96,-7.3,-6.68,-6.1,-5.56,-5.06,-4.59,-4.16,-3.75,-3.37,-3.02,-2.69,-2.38,-2.09,-1.83,-1.58,-1.36,-1.15,-0.96,-0.79,-0.64,-0.5,-0.38,-0.28,-0.2,-0.12,-0.07,-0.03,-0.01,0,-0.01,-0.03,-0.07,-0.12,-0.2,-0.28,-0.38,-0.5,-0.64,-0.79,-0.96,-1.15,-1.36,-1.58,-1.83,-2.09,-2.38,-2.69,-3.02,-3.37,-3.75,-4.16,-4.59,-5.06,-5.56,-6.1,-6.68,-7.3,-7.96,-8.69,-9.47,-10.33,-11.26,-12.3,-13.46,-14.77,-16.28,-18.05,-20.21,-22.99,-26.91,-33.81,-49.57,-31.72,-26.48,-23.39,-21.23,-19.61,-18.33,-17.3,-16.46,-15.76,-15.18,-14.7,-14.3,-13.98,-13.72,-13.53,-13.39,-13.3,-13.26,-13.27,-13.33,-13.43,-13.57,-13.76,-14,-14.28,-14.61,-14.99,-15.43,-15.92,-16.48,-17.11,-17.81,-18.61,-19.52,-20.56,-21.77,-23.18,-24.87,-26.99,-29.77,-33.83,-41.51,-49.57,-36.62,-31.75,-28.74,-26.59,-24.94,-23.62,-22.54,-21.64,-20.88,-20.24,-19.7,-19.24,-18.86,-18.55,-18.3,-18.11,-17.97,-17.88,-17.83,-17.84,-17.89,-17.99,-18.13,-18.32,-18.56,-18.85,-19.19,-19.59,-20.04,-20.57,-21.16,-21.84,-22.62,-23.5],"exactTay35UDb":[-37.13,-36.66,-36.27,-35.96,-35.72,-35.55,-35.44,-35.4,-35.43,-35.52,-35.68,-35.92,-36.23,-36.64,-37.14,-37.75,-38.49,-39.4,-40.5,-41.86,-43.58,-45.86,-49.12,-54.62,-55,-55,-49.82,-46.16,-43.62,-41.71,-40.21,-38.99,-38,-37.18,-36.53,-36.01,-35.62,-35.36,-35.23,-35.23,-35.38,-35.68,-36.19,-36.94,-38.02,-39.58,-41.92,-45.86,-55,-53.29,-43.7,-38.85,-35.47,-32.84,-30.65,-28.77,-27.1,-25.61,-24.25,-23,-21.84,-20.76,-19.75,-18.79,-17.89,-17.04,-16.22,-15.45,-14.72,-14.01,-13.34,-12.69,-12.07,-11.48,-10.91,-10.36,-9.84,-9.33,-8.84,-8.37,-7.92,-7.49,-7.07,-6.67,-6.28,-5.91,-5.55,-5.21,-4.87,-4.56,-4.25,-3.96,-3.68,-3.41,-3.15,-2.9,-2.67,-2.44,-2.23,-2.03,-1.83,-1.65,-1.48,-1.32,-1.16,-1.02,-0.89,-0.76,-0.65,-0.55,-0.45,-0.36,-0.29,-0.22,-0.16,-0.11,-0.07,-0.04,-0.02,0,0,0,-0.02,-0.04,-0.07,-0.11,-0.16,-0.22,-0.29,-0.36,-0.45,-0.55,-0.65,-0.76,-0.89,-1.02,-1.16,-1.32,-1.48,-1.65,-1.83,-2.03,-2.23,-2.44,-2.67,-2.9,-3.15,-3.41,-3.68,-3.96,-4.25,-4.56,-4.87,-5.21,-5.55,-5.91,-6.28,-6.67,-7.07,-7.49,-7.92,-8.37,-8.84,-9.33,-9.84,-10.36,-10.91,-11.48,-12.07,-12.69,-13.34,-14.01,-14.72,-15.45,-16.22,-17.04,-17.89,-18.79,-19.75,-20.76,-21.84,-23,-24.25,-25.61,-27.1,-28.77,-30.65,-32.84,-35.47,-38.85,-43.7,-53.29,-55,-45.86,-41.92,-39.58,-38.02,-36.94,-36.19,-35.68,-35.38,-35.23,-35.23,-35.36,-35.62,-36.01,-36.53,-37.18,-38,-38.99,-40.21,-41.71,-43.62,-46.16,-49.82,-55,-55,-54.62,-49.12,-45.86,-43.58,-41.86,-40.5,-39.4,-38.49,-37.75,-37.14,-36.64,-36.23,-35.92,-35.68,-35.52,-35.43,-35.4,-35.44,-35.55,-35.72,-35.96,-36.27,-36.66,-37.13],"scsUnifVDb":[-10.2,-9.28,-8.45,-7.71,-7.04,-6.43,-5.86,-5.35,-4.87,-4.43,-4.02,-3.64,-3.29,-2.97,-2.66,-2.38,-2.12,-1.87,-1.65,-1.44,-1.25,-1.07,-0.91,-0.77,-0.63,-0.51,-0.41,-0.31,-0.23,-0.16,-0.11,-0.06,-0.03,-0.01,0,0,-0.02,-0.04,-0.08,-0.13,-0.19,-0.27,-0.35,-0.45,-0.56,-0.69,-0.83,-0.98,-1.15,-1.33,-1.53,-1.74,-1.98,-2.23,-2.5,-2.79,-3.1,-3.44,-3.8,-4.19,-4.62,-5.07,-5.56,-6.1,-6.68,-7.32,-8.02,-8.8,-9.66,-10.63,-11.74,-13.02,-14.55,-16.41,-18.79,-22.11,-27.56,-45.62,-30.06,-23.35,-19.62,-17.02,-15.04,-13.43,-12.09,-10.93,-9.93,-9.03,-8.23,-7.51,-6.86,-6.26,-5.71,-5.21,-4.74,-4.31,-3.91,-3.54,-3.2,-2.88,-2.58,-2.3,-2.05,-1.81,-1.59,-1.38,-1.2,-1.03,-0.87,-0.73,-0.6,-0.48,-0.38,-0.29,-0.21,-0.15,-0.09,-0.05,-0.02,-0.01,0,-0.01,-0.02,-0.05,-0.09,-0.15,-0.21,-0.29,-0.38,-0.48,-0.6,-0.73,-0.87,-1.03,-1.2,-1.38,-1.59,-1.81,-2.05,-2.3,-2.58,-2.88,-3.2,-3.54,-3.91,-4.31,-4.74,-5.21,-5.71,-6.26,-6.86,-7.51,-8.23,-9.03,-9.93,-10.93,-12.09,-13.43,-15.04,-17.02,-19.62,-23.35,-30.06,-45.62,-27.56,-22.11,-18.79,-16.41,-14.55,-13.02,-11.74,-10.63,-9.66,-8.8,-8.02,-7.32,-6.68,-6.1,-5.56,-5.07,-4.62,-4.19,-3.8,-3.44,-3.1,-2.79,-2.5,-2.23,-1.98,-1.74,-1.53,-1.33,-1.15,-0.98,-0.83,-0.69,-0.56,-0.45,-0.35,-0.27,-0.19,-0.13,-0.08,-0.04,-0.02,0,0,-0.01,-0.03,-0.06,-0.11,-0.16,-0.23,-0.31,-0.41,-0.51,-0.63,-0.77,-0.91,-1.07,-1.25,-1.44,-1.65,-1.87,-2.12,-2.38,-2.66,-2.97,-3.29,-3.64,-4.02,-4.43,-4.87,-5.35,-5.86,-6.43,-7.04,-7.71,-8.45,-9.28,-10.2],"scsTay25UDb":[-28.07,-26.06,-24.56,-23.4,-22.48,-21.74,-21.14,-20.67,-20.29,-20.01,-19.8,-19.67,-19.6,-19.6,-19.66,-19.78,-19.96,-20.2,-20.51,-20.88,-21.32,-21.84,-22.44,-23.14,-23.95,-24.9,-26,-27.32,-28.92,-30.91,-33.55,-37.38,-44.39,-55,-41.2,-35.99,-32.83,-30.59,-28.88,-27.53,-26.42,-25.52,-24.76,-24.14,-23.64,-23.23,-22.92,-22.7,-22.56,-22.5,-22.54,-22.66,-22.88,-23.21,-23.66,-24.26,-25.03,-26.03,-27.33,-29.08,-31.57,-35.5,-44.05,-45.84,-35.21,-30.32,-27.05,-24.55,-22.52,-20.8,-19.3,-17.98,-16.78,-15.7,-14.7,-13.78,-12.93,-12.13,-11.39,-10.69,-10.03,-9.41,-8.83,-8.27,-7.74,-7.24,-6.77,-6.32,-5.89,-5.48,-5.09,-4.72,-4.37,-4.04,-3.72,-3.42,-3.14,-2.86,-2.61,-2.36,-2.14,-1.92,-1.72,-1.52,-1.35,-1.18,-1.02,-0.88,-0.75,-0.63,-0.52,-0.42,-0.33,-0.25,-0.19,-0.13,-0.08,-0.05,-0.02,-0.01,0,-0.01,-0.02,-0.05,-0.08,-0.13,-0.19,-0.25,-0.33,-0.42,-0.52,-0.63,-0.75,-0.88,-1.02,-1.18,-1.35,-1.52,-1.72,-1.92,-2.14,-2.36,-2.61,-2.86,-3.14,-3.42,-3.72,-4.04,-4.37,-4.72,-5.09,-5.48,-5.89,-6.32,-6.77,-7.24,-7.74,-8.27,-8.83,-9.41,-10.03,-10.69,-11.39,-12.13,-12.93,-13.78,-14.7,-15.7,-16.78,-17.98,-19.3,-20.8,-22.52,-24.55,-27.05,-30.32,-35.21,-45.84,-44.05,-35.5,-31.57,-29.08,-27.33,-26.03,-25.03,-24.26,-23.66,-23.21,-22.88,-22.66,-22.54,-22.5,-22.56,-22.7,-22.92,-23.23,-23.64,-24.14,-24.76,-25.52,-26.42,-27.53,-28.88,-30.59,-32.83,-35.99,-41.2,-55,-44.39,-37.38,-33.55,-30.91,-28.92,-27.32,-26,-24.9,-23.95,-23.14,-22.44,-21.84,-21.32,-20.88,-20.51,-20.2,-19.96,-19.78,-19.66,-19.6,-19.6,-19.67,-19.8,-20.01,-20.29,-20.67,-21.14,-21.74,-22.48,-23.4,-24.56,-26.06,-28.07],"scsTay35UDb":[-27.2,-28.86,-30.74,-32.9,-35.47,-38.7,-43.14,-50.85,-55,-48.57,-44.07,-41.62,-40.1,-39.15,-38.6,-38.35,-38.38,-38.65,-39.17,-39.96,-41.08,-42.62,-44.78,-47.99,-53.64,-55,-54.05,-47.8,-44.21,-41.72,-39.84,-38.38,-37.21,-36.27,-35.53,-34.96,-34.54,-34.28,-34.16,-34.19,-34.4,-34.8,-35.43,-36.36,-37.72,-39.74,-42.97,-49.44,-55,-44.82,-39.05,-35.31,-32.49,-30.19,-28.23,-26.52,-25,-23.62,-22.36,-21.2,-20.12,-19.11,-18.17,-17.28,-16.44,-15.64,-14.88,-14.16,-13.48,-12.82,-12.2,-11.6,-11.03,-10.48,-9.95,-9.45,-8.96,-8.49,-8.04,-7.61,-7.2,-6.8,-6.42,-6.05,-5.69,-5.35,-5.03,-4.71,-4.41,-4.12,-3.84,-3.58,-3.32,-3.08,-2.84,-2.62,-2.4,-2.2,-2.01,-1.83,-1.65,-1.49,-1.33,-1.18,-1.05,-0.92,-0.8,-0.69,-0.58,-0.49,-0.41,-0.33,-0.26,-0.2,-0.15,-0.1,-0.06,-0.04,-0.02,0,0,0,-0.02,-0.04,-0.06,-0.1,-0.15,-0.2,-0.26,-0.33,-0.41,-0.49,-0.58,-0.69,-0.8,-0.92,-1.05,-1.18,-1.33,-1.49,-1.65,-1.83,-2.01,-2.2,-2.4,-2.62,-2.84,-3.08,-3.32,-3.58,-3.84,-4.12,-4.41,-4.71,-5.03,-5.35,-5.69,-6.05,-6.42,-6.8,-7.2,-7.61,-8.04,-8.49,-8.96,-9.45,-9.95,-10.48,-11.03,-11.6,-12.2,-12.82,-13.48,-14.16,-14.88,-15.64,-16.44,-17.28,-18.17,-19.11,-20.12,-21.2,-22.36,-23.62,-25,-26.52,-28.23,-30.19,-32.49,-35.31,-39.05,-44.82,-55,-49.44,-42.97,-39.74,-37.72,-36.36,-35.43,-34.8,-34.4,-34.19,-34.16,-34.28,-34.54,-34.96,-35.53,-36.27,-37.21,-38.38,-39.84,-41.72,-44.21,-47.8,-54.05,-55,-53.64,-47.99,-44.78,-42.62,-41.08,-39.96,-39.17,-38.65,-38.38,-38.35,-38.6,-39.15,-40.1,-41.62,-44.07,-48.57,-55,-50.85,-43.14,-38.7,-35.47,-32.9,-30.74,-28.86,-27.2],"scs2Tay35UDb":[-48.46,-55,-55,-52.48,-47.86,-45.16,-43.35,-42.07,-41.15,-40.5,-40.06,-39.81,-39.72,-39.79,-40.01,-40.39,-40.94,-41.69,-42.69,-43.99,-45.72,-48.11,-51.73,-55,-55,-54.73,-49.41,-46.12,-43.75,-41.93,-40.47,-39.28,-38.3,-37.5,-36.85,-36.34,-35.96,-35.71,-35.58,-35.6,-35.76,-36.09,-36.64,-37.44,-38.6,-40.29,-42.88,-47.46,-55,-50.33,-42.59,-38.19,-35.02,-32.5,-30.38,-28.55,-26.92,-25.46,-24.12,-22.88,-21.74,-20.67,-19.67,-18.72,-17.83,-16.98,-16.17,-15.41,-14.67,-13.97,-13.3,-12.66,-12.05,-11.46,-10.89,-10.34,-9.82,-9.31,-8.83,-8.36,-7.91,-7.48,-7.06,-6.66,-6.27,-5.9,-5.54,-5.2,-4.87,-4.55,-4.25,-3.95,-3.67,-3.4,-3.15,-2.9,-2.66,-2.44,-2.23,-2.02,-1.83,-1.65,-1.48,-1.32,-1.16,-1.02,-0.89,-0.76,-0.65,-0.55,-0.45,-0.36,-0.29,-0.22,-0.16,-0.11,-0.07,-0.04,-0.02,0,0,0,-0.02,-0.04,-0.07,-0.11,-0.16,-0.22,-0.29,-0.36,-0.45,-0.55,-0.65,-0.76,-0.89,-1.02,-1.16,-1.32,-1.48,-1.65,-1.83,-2.02,-2.23,-2.44,-2.66,-2.9,-3.15,-3.4,-3.67,-3.95,-4.25,-4.55,-4.87,-5.2,-5.54,-5.9,-6.27,-6.66,-7.06,-7.48,-7.91,-8.36,-8.83,-9.31,-9.82,-10.34,-10.89,-11.46,-12.05,-12.66,-13.3,-13.97,-14.67,-15.41,-16.17,-16.98,-17.83,-18.72,-19.67,-20.67,-21.74,-22.88,-24.12,-25.46,-26.92,-28.55,-30.38,-32.5,-35.02,-38.19,-42.59,-50.33,-55,-47.46,-42.88,-40.29,-38.6,-37.44,-36.64,-36.09,-35.76,-35.6,-35.58,-35.71,-35.96,-36.34,-36.85,-37.5,-38.3,-39.28,-40.47,-41.93,-43.75,-46.12,-49.41,-54.73,-55,-55,-51.73,-48.11,-45.72,-43.99,-42.69,-41.69,-40.94,-40.39,-40.01,-39.79,-39.72,-39.81,-40.06,-40.5,-41.15,-42.07,-43.35,-45.16,-47.86,-52.48,-55,-55,-48.46],"scsTay35VDb":[0,0,0,-0.01,-0.03,-0.05,-0.07,-0.11,-0.15,-0.19,-0.25,-0.3,-0.37,-0.44,-0.52,-0.6,-0.7,-0.79,-0.9,-1.02,-1.14,-1.27,-1.4,-1.55,-1.7,-1.87,-2.04,-2.22,-2.42,-2.62,-2.83,-3.06,-3.3,-3.55,-3.81,-4.09,-4.39,-4.7,-5.03,-5.38,-5.75,-6.14,-6.56,-7,-7.48,-7.99,-8.54,-9.13,-9.77,-10.47,-11.23,-12.08,-13.03,-14.09,-15.32,-16.75,-18.48,-20.64,-23.53,-27.91,-37.19,-38,-28.18,-23.69,-20.75,-18.57,-16.82,-15.38,-14.15,-13.07,-12.12,-11.27,-10.5,-9.8,-9.16,-8.56,-8.01,-7.5,-7.03,-6.58,-6.16,-5.77,-5.4,-5.05,-4.72,-4.4,-4.11,-3.83,-3.56,-3.31,-3.07,-2.84,-2.63,-2.43,-2.23,-2.05,-1.88,-1.71,-1.56,-1.41,-1.27,-1.14,-1.02,-0.91,-0.8,-0.7,-0.61,-0.52,-0.44,-0.37,-0.31,-0.25,-0.2,-0.15,-0.11,-0.08,-0.05,-0.03,-0.01,0,0,0,-0.01,-0.03,-0.05,-0.08,-0.11,-0.15,-0.2,-0.25,-0.31,-0.37,-0.44,-0.52,-0.61,-0.7,-0.8,-0.91,-1.02,-1.14,-1.27,-1.41,-1.56,-1.71,-1.88,-2.05,-2.23,-2.43,-2.63,-2.84,-3.07,-3.31,-3.56,-3.83,-4.11,-4.4,-4.72,-5.05,-5.4,-5.77,-6.16,-6.58,-7.03,-7.5,-8.01,-8.56,-9.16,-9.8,-10.5,-11.27,-12.12,-13.07,-14.15,-15.38,-16.82,-18.57,-20.75,-23.69,-28.18,-38,-37.19,-27.91,-23.53,-20.64,-18.48,-16.75,-15.32,-14.09,-13.03,-12.08,-11.23,-10.47,-9.77,-9.13,-8.54,-7.99,-7.48,-7,-6.56,-6.14,-5.75,-5.38,-5.03,-4.7,-4.39,-4.09,-3.81,-3.55,-3.3,-3.06,-2.83,-2.62,-2.42,-2.22,-2.04,-1.87,-1.7,-1.55,-1.4,-1.27,-1.14,-1.02,-0.9,-0.79,-0.7,-0.6,-0.52,-0.44,-0.37,-0.3,-0.25,-0.19,-0.15,-0.11,-0.07,-0.05,-0.03,-0.01,0,0,0],"aperture":{"Lx":40,"Ly":40,"x":[-19.75,-18.75,-17.75,-16.75,-15.75,-14.75,-13.75,-12.75,-11.75,-10.75,-9.75,-8.75,-7.75,-6.75,-5.75,-4.75,-3.75,-2.75,-1.75,-0.75,0.25,1.25,2.25,3.25,4.25,5.25,6.25,7.25,8.25,9.25,10.25,11.25,12.25,13.25,14.25,15.25,16.25,17.25,18.25,19.25],"y":[-19.75,-18.75,-17.75,-16.75,-15.75,-14.75,-13.75,-12.75,-11.75,-10.75,-9.75,-8.75,-7.75,-6.75,-5.75,-4.75,-3.75,-2.75,-1.75,-0.75,0.25,1.25,2.25,3.25,4.25,5.25,6.25,7.25,8.25,9.25,10.25,11.25,12.25,13.25,14.25,15.25,16.25,17.25,18.25,19.25],"zTaylor35":[[0.0266,0.0282,0.032,0.0376,0.0448,0.0532,0.0626,0.0725,0.0827,0.0931,0.1034,0.1133,0.1228,0.1317,0.1398,0.1469,0.1529,0.1576,0.1609,0.1627,0.1631,0.162,0.1594,0.1554,0.15,0.1435,0.1359,0.1274,0.1182,0.1084,0.0983,0.0879,0.0776,0.0675,0.0578,0.0489,0.041,0.0346,0.0299,0.0272],[0.0282,0.03,0.0339,0.0399,0.0475,0.0565,0.0664,0.077,0.0878,0.0988,0.1097,0.1203,0.1304,0.1398,0.1484,0.156,0.1623,0.1673,0.1708,0.1728,0.1732,0.172,0.1692,0.165,0.1593,0.1523,0.1442,0.1352,0.1254,0.1151,0.1043,0.0933,0.0824,0.0716,0.0613,0.0519,0.0435,0.0367,0.0317,0.0288],[0.032,0.0339,0.0384,0.0452,0.0538,0.0639,0.0752,0.0871,0.0994,0.1119,0.1242,0.1362,0.1476,0.1583,0.168,0.1765,0.1837,0.1893,0.1933,0.1956,0.196,0.1947,0.1915,0.1867,0.1803,0.1724,0.1633,0.1531,0.142,0.1302,0.1181,0.1057,0.0932,0.0811,0.0694,0.0587,0.0493,0.0415,0.0359,0.0326],[0.0376,0.0399,0.0452,0.0531,0.0632,0.0751,0.0883,0.1024,0.1169,0.1315,0.146,0.16,0.1735,0.186,0.1975,0.2075,0.2159,0.2225,0.2272,0.2299,0.2304,0.2288,0.2251,0.2195,0.2119,0.2027,0.1919,0.1799,0.1669,0.1531,0.1388,0.1242,0.1096,0.0953,0.0816,0.069,0.0579,0.0488,0.0422,0.0384],[0.0448,0.0475,0.0538,0.0632,0.0753,0.0895,0.1052,0.122,0.1392,0.1566,0.1739,0.1907,0.2067,0.2216,0.2352,0.2472,0.2572,0.2651,0.2707,0.2738,0.2745,0.2726,0.2682,0.2614,0.2525,0.2414,0.2286,0.2143,0.1988,0.1824,0.1653,0.1479,0.1306,0.1135,0.0972,0.0822,0.069,0.0581,0.0502,0.0457],[0.0532,0.0565,0.0639,0.0751,0.0895,0.1064,0.1251,0.145,0.1655,0.1862,0.2067,0.2266,0.2456,0.2634,0.2796,0.2938,0.3057,0.3151,0.3217,0.3254,0.3262,0.3239,0.3187,0.3107,0.3,0.2869,0.2717,0.2547,0.2363,0.2167,0.1965,0.1758,0.1552,0.1349,0.1156,0.0977,0.082,0.0691,0.0597,0.0543],[0.0626,0.0664,0.0752,0.0883,0.1052,0.1251,0.147,0.1704,0.1945,0.2189,0.243,0.2664,0.2888,0.3097,0.3287,0.3454,0.3594,0.3704,0.3782,0.3826,0.3835,0.3808,0.3747,0.3653,0.3527,0.3373,0.3194,0.2994,0.2777,0.2548,0.231,0.2067,0.1824,0.1586,0.1358,0.1148,0.0964,0.0812,0.0702,0.0638],[0.0725,0.077,0.0871,0.1024,0.122,0.145,0.1704,0.1975,0.2254,0.2536,0.2816,0.3087,0.3347,0.3589,0.3809,0.4002,0.4165,0.4293,0.4383,0.4434,0.4444,0.4413,0.4343,0.4233,0.4088,0.3909,0.3702,0.347,0.3219,0.2953,0.2677,0.2395,0.2114,0.1838,0.1574,0.1331,0.1117,0.0941,0.0813,0.074],[0.0827,0.0878,0.0994,0.1169,0.1392,0.1655,0.1945,0.2254,0.2573,0.2895,0.3214,0.3524,0.382,0.4097,0.4348,0.4569,0.4754,0.49,0.5003,0.5061,0.5073,0.5038,0.4957,0.4832,0.4666,0.4463,0.4226,0.3961,0.3674,0.3371,0.3055,0.2734,0.2413,0.2098,0.1797,0.1519,0.1275,0.1075,0.0929,0.0845],[0.0931,0.0988,0.1119,0.1315,0.1566,0.1862,0.2189,0.2536,0.2895,0.3258,0.3616,0.3965,0.4298,0.4609,0.4892,0.514,0.5349,0.5513,0.5629,0.5694,0.5708,0.5668,0.5577,0.5437,0.525,0.5021,0.4754,0.4457,0.4134,0.3792,0.3438,0.3076,0.2715,0.2361,0.2022,0.1709,0.1434,0.1209,0.1045,0.095],[0.1034,0.1097,0.1242,0.146,0.1739,0.2067,0.243,0.2816,0.3214,0.3616,0.4014,0.4402,0.4771,0.5117,0.5431,0.5706,0.5938,0.612,0.6249,0.6321,0.6336,0.6292,0.6192,0.6036,0.5828,0.5574,0.5278,0.4947,0.4589,0.421,0.3816,0.3415,0.3014,0.262,0.2245,0.1898,0.1592,0.1342,0.116,0.1055],[0.1133,0.1203,0.1362,0.16,0.1907,0.2266,0.2664,0.3087,0.3524,0.3965,0.4402,0.4826,0.5232,0.561,0.5954,0.6257,0.6511,0.6711,0.6852,0.6931,0.6947,0.6899,0.6789,0.6618,0.639,0.6111,0.5787,0.5425,0.5032,0.4616,0.4184,0.3745,0.3305,0.2873,0.2461,0.2081,0.1746,0.1472,0.1272,0.1157],[0.1228,0.1304,0.1476,0.1735,0.2067,0.2456,0.2888,0.3347,0.382,0.4298,0.4771,0.5232,0.5671,0.6081,0.6454,0.6782,0.7058,0.7274,0.7427,0.7513,0.7531,0.7479,0.7359,0.7174,0.6927,0.6625,0.6273,0.588,0.5454,0.5004,0.4536,0.4059,0.3582,0.3115,0.2668,0.2255,0.1893,0.1595,0.1379,0.1254],[0.1317,0.1398,0.1583,0.186,0.2216,0.2634,0.3097,0.3589,0.4097,0.4609,0.5117,0.561,0.6081,0.6521,0.6922,0.7273,0.7568,0.7801,0.7965,0.8057,0.8076,0.802,0.7891,0.7693,0.7428,0.7104,0.6727,0.6306,0.5849,0.5366,0.4864,0.4353,0.3841,0.334,0.2861,0.2419,0.203,0.1711,0.1478,0.1344],[0.1398,0.1484,0.168,0.1975,0.2352,0.2796,0.3287,0.3809,0.4348,0.4892,0.5431,0.5954,0.6454,0.6922,0.7346,0.7719,0.8033,0.8279,0.8453,0.8551,0.8571,0.8512,0.8376,0.8165,0.7884,0.754,0.714,0.6693,0.6208,0.5695,0.5162,0.462,0.4077,0.3545,0.3036,0.2567,0.2154,0.1816,0.1569,0.1427],[0.1469,0.156,0.1765,0.2075,0.2472,0.2938,0.3454,0.4002,0.4569,0.514,0.5706,0.6257,0.6782,0.7273,0.7719,0.8112,0.8441,0.87,0.8883,0.8986,0.9006,0.8944,0.8801,0.858,0.8285,0.7923,0.7502,0.7033,0.6523,0.5984,0.5425,0.4855,0.4284,0.3725,0.3191,0.2697,0.2264,0.1908,0.1649,0.1499],[0.1529,0.1623,0.1837,0.2159,0.2572,0.3057,0.3594,0.4165,0.4754,0.5349,0.5938,0.6511,0.7058,0.7568,0.8033,0.8441,0.8784,0.9053,0.9243,0.9351,0.9372,0.9308,0.9158,0.8928,0.8621,0.8244,0.7807,0.7318,0.6788,0.6227,0.5645,0.5052,0.4458,0.3876,0.332,0.2807,0.2355,0.1986,0.1716,0.156],[0.1576,0.1673,0.1893,0.2225,0.2651,0.3151,0.3704,0.4293,0.49,0.5513,0.612,0.6711,0.7274,0.7801,0.8279,0.87,0.9053,0.9331,0.9527,0.9637,0.966,0.9593,0.944,0.9202,0.8885,0.8497,0.8047,0.7543,0.6996,0.6418,0.5818,0.5207,0.4595,0.3995,0.3422,0.2893,0.2428,0.2047,0.1768,0.1608],[0.1609,0.1708,0.1933,0.2272,0.2707,0.3217,0.3782,0.4383,0.5003,0.5629,0.6249,0.6852,0.7427,0.7965,0.8453,0.8883,0.9243,0.9527,0.9727,0.984,0.9863,0.9795,0.9638,0.9395,0.9072,0.8676,0.8216,0.7701,0.7144,0.6553,0.5941,0.5316,0.4692,0.4079,0.3494,0.2954,0.2479,0.209,0.1805,0.1642],[0.1627,0.1728,0.1956,0.2299,0.2738,0.3254,0.3826,0.4434,0.5061,0.5694,0.6321,0.6931,0.7513,0.8057,0.8551,0.8986,0.9351,0.9637,0.984,0.9954,0.9977,0.9908,0.975,0.9504,0.9177,0.8777,0.8311,0.7791,0.7226,0.6629,0.6009,0.5378,0.4746,0.4126,0.3534,0.2988,0.2508,0.2114,0.1826,0.1661],[0.1631,0.1732,0.196,0.2304,0.2745,0.3262,0.3835,0.4444,0.5073,0.5708,0.6336,0.6947,0.7531,0.8076,0.8571,0.9006,0.9372,0.966,0.9863,0.9977,1,0.9931,0.9772,0.9526,0.9199,0.8797,0.833,0.7809,0.7243,0.6644,0.6023,0.539,0.4757,0.4136,0.3543,0.2995,0.2513,0.2119,0.1831,0.1665],[0.162,0.172,0.1947,0.2288,0.2726,0.3239,0.3808,0.4413,0.5038,0.5668,0.6292,0.6899,0.7479,0.802,0.8512,0.8944,0.9308,0.9593,0.9795,0.9908,0.9931,0.9863,0.9705,0.9461,0.9135,0.8736,0.8273,0.7755,0.7193,0.6599,0.5982,0.5353,0.4724,0.4107,0.3518,0.2974,0.2496,0.2104,0.1818,0.1653],[0.1594,0.1692,0.1915,0.2251,0.2682,0.3187,0.3747,0.4343,0.4957,0.5577,0.6192,0.6789,0.7359,0.7891,0.8376,0.8801,0.9158,0.944,0.9638,0.975,0.9772,0.9705,0.9549,0.9309,0.8989,0.8596,0.814,0.7631,0.7078,0.6493,0.5886,0.5267,0.4648,0.4042,0.3462,0.2927,0.2456,0.207,0.1789,0.1627],[0.1554,0.165,0.1867,0.2195,0.2614,0.3107,0.3653,0.4233,0.4832,0.5437,0.6036,0.6618,0.7174,0.7693,0.8165,0.858,0.8928,0.9202,0.9395,0.9504,0.9526,0.9461,0.9309,0.9075,0.8763,0.838,0.7935,0.7438,0.69,0.6329,0.5738,0.5135,0.4531,0.394,0.3375,0.2853,0.2394,0.2018,0.1744,0.1586],[0.15,0.1593,0.1803,0.2119,0.2525,0.3,0.3527,0.4088,0.4666,0.525,0.5828,0.639,0.6927,0.7428,0.7884,0.8285,0.8621,0.8885,0.9072,0.9177,0.9199,0.9135,0.8989,0.8763,0.8461,0.8092,0.7662,0.7183,0.6662,0.6112,0.554,0.4958,0.4376,0.3804,0.3259,0.2755,0.2312,0.1949,0.1684,0.1531],[0.1435,0.1523,0.1724,0.2027,0.2414,0.2869,0.3373,0.3909,0.4463,0.5021,0.5574,0.6111,0.6625,0.7104,0.754,0.7923,0.8244,0.8497,0.8676,0.8777,0.8797,0.8736,0.8596,0.838,0.8092,0.7738,0.7328,0.6869,0.6372,0.5845,0.5299,0.4742,0.4185,0.3638,0.3116,0.2635,0.2211,0.1864,0.161,0.1465],[0.1359,0.1442,0.1633,0.1919,0.2286,0.2717,0.3194,0.3702,0.4226,0.4754,0.5278,0.5787,0.6273,0.6727,0.714,0.7502,0.7807,0.8047,0.8216,0.8311,0.833,0.8273,0.814,0.7935,0.7662,0.7328,0.6939,0.6505,0.6034,0.5535,0.5017,0.449,0.3962,0.3445,0.2951,0.2495,0.2094,0.1765,0.1525,0.1387],[0.1274,0.1352,0.1531,0.1799,0.2143,0.2547,0.2994,0.347,0.3961,0.4457,0.4947,0.5425,0.588,0.6306,0.6693,0.7033,0.7318,0.7543,0.7701,0.7791,0.7809,0.7755,0.7631,0.7438,0.7183,0.6869,0.6505,0.6097,0.5656,0.5188,0.4703,0.4209,0.3714,0.3229,0.2766,0.2339,0.1963,0.1654,0.1429,0.13],[0.1182,0.1254,0.142,0.1669,0.1988,0.2363,0.2777,0.3219,0.3674,0.4134,0.4589,0.5032,0.5454,0.5849,0.6208,0.6523,0.6788,0.6996,0.7144,0.7226,0.7243,0.7193,0.7078,0.69,0.6662,0.6372,0.6034,0.5656,0.5246,0.4812,0.4363,0.3904,0.3445,0.2996,0.2566,0.2169,0.182,0.1535,0.1326,0.1206],[0.1084,0.1151,0.1302,0.1531,0.1824,0.2167,0.2548,0.2953,0.3371,0.3792,0.421,0.4616,0.5004,0.5366,0.5695,0.5984,0.6227,0.6418,0.6553,0.6629,0.6644,0.6599,0.6493,0.6329,0.6112,0.5845,0.5535,0.5188,0.4812,0.4415,0.4002,0.3581,0.3161,0.2748,0.2354,0.199,0.167,0.1408,0.1216,0.1106],[0.0983,0.1043,0.1181,0.1388,0.1653,0.1965,0.231,0.2677,0.3055,0.3438,0.3816,0.4184,0.4536,0.4864,0.5162,0.5425,0.5645,0.5818,0.5941,0.6009,0.6023,0.5982,0.5886,0.5738,0.554,0.5299,0.5017,0.4703,0.4363,0.4002,0.3628,0.3247,0.2865,0.2491,0.2134,0.1804,0.1514,0.1276,0.1103,0.1003],[0.0879,0.0933,0.1057,0.1242,0.1479,0.1758,0.2067,0.2395,0.2734,0.3076,0.3415,0.3745,0.4059,0.4353,0.462,0.4855,0.5052,0.5207,0.5316,0.5378,0.539,0.5353,0.5267,0.5135,0.4958,0.4742,0.449,0.4209,0.3904,0.3581,0.3247,0.2905,0.2564,0.2229,0.191,0.1614,0.1355,0.1142,0.0987,0.0897],[0.0776,0.0824,0.0932,0.1096,0.1306,0.1552,0.1824,0.2114,0.2413,0.2715,0.3014,0.3305,0.3582,0.3841,0.4077,0.4284,0.4458,0.4595,0.4692,0.4746,0.4757,0.4724,0.4648,0.4531,0.4376,0.4185,0.3962,0.3714,0.3445,0.3161,0.2865,0.2564,0.2263,0.1967,0.1685,0.1425,0.1196,0.1008,0.0871,0.0792],[0.0675,0.0716,0.0811,0.0953,0.1135,0.1349,0.1586,0.1838,0.2098,0.2361,0.262,0.2873,0.3115,0.334,0.3545,0.3725,0.3876,0.3995,0.4079,0.4126,0.4136,0.4107,0.4042,0.394,0.3804,0.3638,0.3445,0.3229,0.2996,0.2748,0.2491,0.2229,0.1967,0.1711,0.1465,0.1239,0.1039,0.0876,0.0757,0.0689],[0.0578,0.0613,0.0694,0.0816,0.0972,0.1156,0.1358,0.1574,0.1797,0.2022,0.2245,0.2461,0.2668,0.2861,0.3036,0.3191,0.332,0.3422,0.3494,0.3534,0.3543,0.3518,0.3462,0.3375,0.3259,0.3116,0.2951,0.2766,0.2566,0.2354,0.2134,0.191,0.1685,0.1465,0.1255,0.1061,0.089,0.0751,0.0648,0.059],[0.0489,0.0519,0.0587,0.069,0.0822,0.0977,0.1148,0.1331,0.1519,0.1709,0.1898,0.2081,0.2255,0.2419,0.2567,0.2697,0.2807,0.2893,0.2954,0.2988,0.2995,0.2974,0.2927,0.2853,0.2755,0.2635,0.2495,0.2339,0.2169,0.199,0.1804,0.1614,0.1425,0.1239,0.1061,0.0897,0.0753,0.0635,0.0548,0.0499],[0.041,0.0435,0.0493,0.0579,0.069,0.082,0.0964,0.1117,0.1275,0.1434,0.1592,0.1746,0.1893,0.203,0.2154,0.2264,0.2355,0.2428,0.2479,0.2508,0.2513,0.2496,0.2456,0.2394,0.2312,0.2211,0.2094,0.1963,0.182,0.167,0.1514,0.1355,0.1196,0.1039,0.089,0.0753,0.0632,0.0532,0.046,0.0418],[0.0346,0.0367,0.0415,0.0488,0.0581,0.0691,0.0812,0.0941,0.1075,0.1209,0.1342,0.1472,0.1595,0.1711,0.1816,0.1908,0.1986,0.2047,0.209,0.2114,0.2119,0.2104,0.207,0.2018,0.1949,0.1864,0.1765,0.1654,0.1535,0.1408,0.1276,0.1142,0.1008,0.0876,0.0751,0.0635,0.0532,0.0449,0.0388,0.0353],[0.0299,0.0317,0.0359,0.0422,0.0502,0.0597,0.0702,0.0813,0.0929,0.1045,0.116,0.1272,0.1379,0.1478,0.1569,0.1649,0.1716,0.1768,0.1805,0.1826,0.1831,0.1818,0.1789,0.1744,0.1684,0.161,0.1525,0.1429,0.1326,0.1216,0.1103,0.0987,0.0871,0.0757,0.0648,0.0548,0.046,0.0388,0.0335,0.0305],[0.0272,0.0288,0.0326,0.0384,0.0457,0.0543,0.0638,0.074,0.0845,0.095,0.1055,0.1157,0.1254,0.1344,0.1427,0.1499,0.156,0.1608,0.1642,0.1661,0.1665,0.1653,0.1627,0.1586,0.1531,0.1465,0.1387,0.13,0.1206,0.1106,0.1003,0.0897,0.0792,0.0689,0.059,0.0499,0.0418,0.0353,0.0305,0.0277]],"subarrays":[{"index":1,"a":1,"b":1,"numElems":800,"gain":162.6,"cxGeom":-15,"cyGeom":-10,"cx":-13.81,"cy":-7.21,"xMin":-20,"xMax":-10,"yMin":-20,"yMax":0},{"index":2,"a":2,"b":1,"numElems":800,"gain":414.6,"cxGeom":-5,"cyGeom":-10,"cx":-4.62,"cy":-7.21,"xMin":-10,"xMax":0,"yMin":-20,"yMax":0},{"index":3,"a":3,"b":1,"numElems":800,"gain":414.6,"cxGeom":5,"cyGeom":-10,"cx":4.62,"cy":-7.21,"xMin":0,"xMax":10,"yMin":-20,"yMax":0},{"index":4,"a":4,"b":1,"numElems":800,"gain":162.6,"cxGeom":15,"cyGeom":-10,"cx":13.81,"cy":-7.21,"xMin":10,"xMax":20,"yMin":-20,"yMax":0},{"index":5,"a":1,"b":2,"numElems":800,"gain":162.6,"cxGeom":-15,"cyGeom":10,"cx":-13.81,"cy":7.21,"xMin":-20,"xMax":-10,"yMin":0,"yMax":20},{"index":6,"a":2,"b":2,"numElems":800,"gain":414.6,"cxGeom":-5,"cyGeom":10,"cx":-4.62,"cy":7.21,"xMin":-10,"xMax":0,"yMin":0,"yMax":20},{"index":7,"a":3,"b":2,"numElems":800,"gain":414.6,"cxGeom":5,"cyGeom":10,"cx":4.62,"cy":7.21,"xMin":0,"xMax":10,"yMin":0,"yMax":20},{"index":8,"a":4,"b":2,"numElems":800,"gain":162.6,"cxGeom":15,"cyGeom":10,"cx":13.81,"cy":7.21,"xMin":10,"xMax":20,"yMin":0,"yMax":20}]}},"heroBiasVarianceMaps":{"taylor25":{"axis":[-0.9,-0.771,-0.643,-0.514,-0.386,-0.257,-0.129,0,0.129,0.257,0.386,0.514,0.643,0.771,0.9],"snrDb":25,"gridN":15,"mcTrials":40,"sinc":{"avgBiasPct":30.71,"avgStdPct":3.2,"avgRssePct":30.89,"avgCrlbPct":4.73,"biasGridPct":[[43.948,43.877,41.693,40.467,39.341,39.995,38.039,38.009,39.18,38.012,40.022,40.398,42.366,44.368,43.382],[43.069,42.097,40.85,38.698,36.765,34.954,33.63,33.833,34.12,35.376,35.616,38.003,39.278,42.207,44],[43.594,39.995,37.038,35.18,31.942,30.595,29.179,28.27,29.15,30.27,32.001,35.165,37.037,41.318,42.285],[41.081,38.098,35.089,31.726,28.635,25.403,23.299,22.768,23.279,25.356,28.327,31.472,35.604,38.426,41.56],[38.123,35.514,32.937,27.968,24.013,20.659,18.332,16.761,17.855,20.382,23.721,28.021,32.454,36.21,39.66],[38.877,34.691,30.193,25.604,20.718,16.23,12.71,11.203,13.02,16.018,20.278,25.26,30.613,35.123,38.229],[37.944,34.125,28.652,23.607,18.282,12.99,8.133,5.299,8.119,12.575,18.2,23.727,29.072,34.089,39.275],[37.42,33.792,27.913,22.488,16.992,11.269,5.485,0.038,5.984,11.378,16.94,22.431,28.461,33.664,39.783],[38.016,34.623,28.915,23.876,18.002,12.756,7.984,5.491,7.755,12.883,18.156,23.991,29.261,34.798,38.786],[38.595,35.084,30.614,25.272,20.384,16.049,12.613,11.605,12.653,15.806,20.727,25.328,30.951,35.769,39.486],[39.171,36.826,32.365,28.48,24.145,20.398,17.589,17.129,17.871,20.386,23.663,28.513,32.826,36.511,40.123],[39.616,38.052,35.277,31.869,28.574,25.813,23.294,22.432,23.281,25.467,27.919,31.152,34.85,38.625,39.597],[42.525,38.434,36.635,34.615,32.317,30.098,29.307,28.59,28.892,30.011,31.322,34.956,37.592,39.782,42.3],[44.522,42.228,40.335,38.733,36.843,35.518,34.743,33.235,34.315,35.049,37.392,38.477,40.587,41.57,43.252],[47.55,44.665,41.549,41.261,40.831,38.403,38.465,38.443,38.537,38.964,39.153,40.205,42.675,42.489,45.716]],"stdGridPct":[[6.528,7.109,5.641,4.991,4.724,4.625,4.834,3.831,4.339,4.717,4.349,4.476,6.957,6.19,6.267],[6.174,4.343,4.112,4.146,3.613,3.17,2.782,2.908,3.1,3.29,3.446,3.958,4.362,4.871,6.122],[5.159,4.025,3.775,3.339,2.454,2.59,1.936,2.488,2.176,2.546,2.663,2.783,3.613,4.488,6.481],[4.629,3.832,3.01,2.267,2.245,2.054,1.824,1.739,1.817,2.124,2.39,2.801,3.109,3.623,4.435],[5.36,4.049,2.672,2.245,1.906,1.974,1.829,1.677,1.716,1.871,2.036,2.365,2.756,3.527,4.408],[4.765,3.174,2.489,2.319,1.509,1.617,1.644,1.386,1.351,1.409,2.157,2.059,2.49,2.993,5.163],[4.293,3.365,2.577,1.851,1.699,1.407,1.412,1.352,1.329,1.635,1.753,1.901,2.223,3.265,4.384],[4.364,2.918,2.447,1.97,1.449,1.521,1.117,1.249,1.352,1.43,1.636,1.763,2.358,2.811,4.106],[4.799,3.202,2.461,1.865,1.743,1.396,1.366,1.543,1.383,1.313,1.864,1.879,2.377,2.833,4.699],[4.821,3.337,2.166,1.864,1.909,1.708,1.795,1.504,1.575,1.487,1.647,2.157,2.434,3.374,4.169],[4.583,3.6,2.89,2.249,2.226,1.829,1.758,1.511,1.714,1.731,1.84,2.132,2.9,3.556,4.996],[5.826,4.038,3.044,2.708,2.392,2.141,1.783,1.661,1.94,2.047,2.099,2.482,3.271,3.98,5.859],[4.961,5.269,3.742,2.942,2.515,2.775,2.299,2.071,2.4,2.34,3.066,3.037,3.966,4.636,6.061],[5.69,4.885,4.272,4.037,3.823,3.114,2.984,3.028,2.618,3.347,3.08,3.618,4.33,5.193,5.996],[7.248,4.52,5.44,4.703,4.746,3.967,4.229,4.156,4.407,4.643,4.932,4.458,6.471,6.102,6.998]],"rsseGridPct":[[44.43,44.449,42.073,40.774,39.624,40.261,38.345,38.201,39.419,38.304,40.258,40.646,42.933,44.797,43.832],[43.509,42.32,41.056,38.919,36.942,35.097,33.745,33.958,34.26,35.528,35.783,38.209,39.519,42.487,44.424],[43.898,40.197,37.23,35.338,32.036,30.705,29.244,28.38,29.231,30.377,32.112,35.275,37.213,41.561,42.779],[41.341,38.29,35.217,31.806,28.723,25.486,23.37,22.835,23.35,25.445,28.427,31.597,35.74,38.596,41.796],[38.498,35.744,33.045,28.058,24.089,20.754,18.423,16.845,17.937,20.468,23.809,28.121,32.571,36.381,39.904],[39.168,34.836,30.296,25.709,20.773,16.311,12.816,11.288,13.09,16.08,20.392,25.344,30.715,35.25,38.576],[38.186,34.291,28.768,23.679,18.36,13.066,8.254,5.469,8.227,12.681,18.284,23.803,29.157,34.245,39.519],[37.674,33.918,28.02,22.574,17.054,11.372,5.598,1.25,6.135,11.467,17.019,22.5,28.558,33.781,39.994],[38.318,34.771,29.019,23.948,18.087,12.832,8.1,5.703,7.877,12.95,18.251,24.064,29.358,34.913,39.07],[38.895,35.242,30.691,25.34,20.473,16.14,12.74,11.702,12.751,15.876,20.792,25.42,31.047,35.928,39.706],[39.439,37.002,32.494,28.569,24.248,20.48,17.677,17.195,17.953,20.46,23.734,28.592,32.954,36.684,40.433],[40.042,38.265,35.408,31.984,28.674,25.902,23.363,22.494,23.361,25.549,27.998,31.251,35.003,38.83,40.028],[42.813,38.794,36.825,34.74,32.415,30.225,29.397,28.665,28.992,30.102,31.472,35.088,37.801,40.051,42.732],[44.884,42.51,40.56,38.943,37.04,35.654,34.871,33.373,34.415,35.208,37.519,38.647,40.817,41.893,43.665],[48.099,44.893,41.904,41.528,41.106,38.608,38.697,38.667,38.788,39.239,39.462,40.452,43.163,42.924,46.249]]},"scs":{"avgBiasPct":7.53,"avgStdPct":4.08,"avgRssePct":8.98,"avgCrlbPct":4.73,"biasGridPct":[[15.853,18.371,18.955,21.14,21.296,22.398,21.917,22.071,22.621,21.349,21.316,19.966,19.798,19.299,15.432],[8.217,10.432,11.841,12.383,13.018,13.134,13.24,13.504,13.076,13.167,12.01,11.996,10.717,10.286,8.991],[3.567,3.207,3.635,5.351,4.8,5.895,6.066,5.926,6.113,5.626,4.997,5.015,3.771,4.538,2.793],[2.592,1.767,1.347,0.528,0.515,0.571,0.427,0.612,1.281,0.07,0.232,0.866,0.353,1.921,2.231],[7.573,6.563,4.145,4.859,3.704,3.029,2.486,3.384,3.195,3.493,4.4,4.459,4.817,5.644,5.652],[7.577,8.13,6.826,5.538,4.905,4.253,3.949,4.079,3.478,4.695,5.881,6.125,6.086,7.617,9.072],[9.668,8.308,7.917,5.948,4.734,3.598,2.844,3.438,2.908,4.363,4.671,5.87,7.185,8.145,7.801],[9.967,7.995,7.879,6.584,4.986,3.535,2.486,0.076,1.141,3.321,4.999,6.641,6.721,8.036,7.72],[10.326,7.563,7.056,5.364,5.219,3.864,3.161,2.986,3.566,3.83,4.709,5.096,6.646,7.105,8.277],[8.853,7.432,6.382,6.354,5.384,4.68,4.135,3.349,4.074,5.122,4.903,6.125,5.628,6.293,8.333],[6.788,5.044,4.989,3.803,3.489,3.549,3.549,2.664,3.047,3.517,4.275,3.956,4.496,5.501,5.54],[3.766,2.35,0.8,0.266,0.728,0.724,0.465,0.313,0.173,0.346,0.565,1.038,1.206,1.529,3.166],[2.916,2.334,3.497,4.66,5.329,5.531,6.203,6.127,6.105,5.607,4.368,5.095,4.414,3.146,2.577],[9.144,10.427,11.166,12.406,13.202,13.473,13.662,12.855,13.396,13.067,13.314,12.201,11.502,9.911,8.182],[18.448,18.798,20.058,21.07,21.892,21.485,21.967,22.314,22.265,22.035,21.187,19.994,19.806,17.217,15.921]],"stdGridPct":[[6.076,6.131,4.874,3.925,3.579,3.923,3.328,2.772,3.398,3.547,3.59,3.747,6.005,6.367,6.884],[6.513,4.558,4.166,4.032,3.555,3.186,2.986,2.667,2.996,3.288,3.359,3.949,4.434,5.076,5.975],[5.692,4.377,4.378,3.454,3.334,3.267,2.526,3.173,2.764,3.256,3.539,3.445,4.453,5.257,6.751],[5.571,5.085,3.67,3.19,3.173,2.952,2.466,2.698,2.623,3.167,3.492,3.664,4.102,5.145,4.993],[5.859,5.74,4.038,3.722,3.062,3.346,3.102,2.821,2.766,3.222,3.343,3.831,4.449,5.013,5.548],[6.676,5.247,4.301,4.279,2.815,3.085,3.108,2.596,2.603,2.573,3.943,3.662,4.373,5.18,7.006],[6.724,5.866,4.903,3.728,3.429,2.852,2.871,2.778,2.748,3.362,3.452,3.864,4.255,6.139,6.08],[5.889,5.186,4.733,3.97,3.05,3.114,2.354,2.651,2.865,3.01,3.415,3.623,4.72,5.202,7.261],[7.134,6,4.234,3.637,3.501,2.909,2.808,3.166,2.841,2.743,3.717,3.786,4.421,5.123,6.954],[6.346,5.082,3.903,3.428,3.597,3.245,3.391,2.903,2.954,2.838,3.066,3.797,4.333,5.053,5.541],[5.72,4.987,4.486,3.598,3.58,3.088,2.991,2.51,2.864,3.022,2.803,3.5,4.189,5.114,6.088],[6.417,4.851,4.043,3.477,3.431,3.22,2.605,2.469,2.823,2.716,2.799,3.596,4.346,4.922,6.482],[5.731,6.025,3.999,3.602,2.846,3.177,2.95,2.994,2.904,2.804,3.737,3.58,4.682,5.159,6.454],[5.941,5.003,4.234,4.271,3.854,2.813,3.064,2.927,2.755,3.31,2.874,3.815,4.515,4.976,6.004],[7.302,4.731,5.012,4.101,3.972,3.167,3.327,3.161,3.51,3.269,4.116,4.208,5.497,5.512,7.105]],"rsseGridPct":[[16.977,19.367,19.571,21.501,21.594,22.739,22.168,22.244,22.875,21.642,21.616,20.315,20.688,20.322,16.898],[10.485,11.384,12.553,13.023,13.495,13.514,13.573,13.765,13.415,13.572,12.471,12.629,11.598,11.47,10.795],[6.718,5.426,5.691,6.369,5.844,6.74,6.571,6.722,6.709,6.5,6.123,6.084,5.835,6.945,7.306],[6.144,5.383,3.909,3.233,3.214,3.007,2.503,2.767,2.92,3.167,3.5,3.765,4.117,5.492,5.469],[9.574,8.719,5.787,6.121,4.806,4.513,3.975,4.406,4.226,4.752,5.526,5.879,6.557,7.549,7.92],[10.098,9.676,8.068,6.998,5.655,5.254,5.026,4.835,4.344,5.354,7.081,7.137,7.494,9.211,11.463],[11.776,10.17,9.312,7.02,5.846,4.591,4.041,4.42,4.001,5.508,5.808,7.027,8.351,10.199,9.891],[11.577,9.53,9.192,7.688,5.845,4.711,3.424,2.652,3.084,4.482,6.054,7.565,8.213,9.573,10.599],[12.55,9.654,8.229,6.481,6.284,4.837,4.228,4.352,4.56,4.711,5.999,6.349,7.982,8.759,10.811],[10.893,9.004,7.481,7.22,6.475,5.695,5.348,4.432,5.032,5.856,5.783,7.207,7.103,8.07,10.007],[8.877,7.093,6.71,5.235,4.999,4.705,4.641,3.66,4.182,4.637,5.112,5.282,6.145,7.511,8.231],[7.441,5.391,4.121,3.487,3.508,3.3,2.646,2.489,2.828,2.738,2.856,3.743,4.51,5.154,7.214],[6.43,6.461,5.312,5.889,6.041,6.378,6.869,6.82,6.76,6.269,5.749,6.227,6.434,6.042,6.949],[10.905,11.565,11.942,13.121,13.753,13.764,14.001,13.184,13.676,13.48,13.621,12.783,12.357,11.09,10.149],[19.841,19.384,20.675,21.466,22.25,21.717,22.218,22.537,22.54,22.276,21.583,20.432,20.555,18.078,17.434]]},"scs2":{"avgBiasPct":1.45,"avgStdPct":4.51,"avgRssePct":4.86,"avgCrlbPct":4.73,"biasGridPct":[[1.603,3.509,3.374,4.075,4.365,6.07,4.727,4.72,5.807,3.934,4.983,3.853,4.256,4.461,1.27],[0.942,2.228,3.169,2.939,2.851,2.769,2.004,2.97,3.006,3.204,1.987,2.033,1.544,2.058,2.1],[2.297,0.64,0.507,1.621,0.84,1.85,1.916,1.303,1.803,1.376,0.73,1.592,0.445,2.197,0.999],[0.82,0.933,0.787,0.685,1.262,0.712,0.49,0.525,1.062,0.627,0.613,0.559,1.181,0.324,1.473],[1.777,1.313,0.878,0.97,0.056,0.435,0.846,0.382,0.112,0.069,0.553,0.567,0.246,0.592,0.243],[0.555,1.069,0.522,0.38,0.608,0.224,0.072,0.365,0.568,0.228,0.588,0.38,0.426,0.579,1.34],[1.228,0.572,1.15,0.216,0.344,0.452,0.129,0.949,0.102,0.403,0.318,0.476,0.427,0.596,0.653],[1.457,0.533,1.213,0.836,0.507,0.281,1.1,0.037,0.542,0.223,0.655,0.894,0.284,0.543,1.593],[1.715,0.069,0.403,0.499,0.293,0.241,0.16,0.491,0.513,0.197,0.303,0.857,0.129,0.516,0.181],[0.989,0.671,0.351,0.478,0.273,0.231,0.178,0.408,0.217,0.633,0.308,0.39,0.908,1.206,0.553],[0.995,0.54,0.434,0.71,0.342,0.208,0.597,0.269,0.217,0.218,0.83,0.568,0.458,0.348,0.498],[1.355,0.407,0.911,1.046,1.217,1.282,0.638,0.262,0.375,0.773,0.203,0.096,0.846,0.886,0.634],[1.424,1.615,1.227,1.014,1.106,1.021,2.068,1.752,1.299,0.892,0.448,1.111,1.015,0.817,0.894],[3.058,2.946,2.559,3.218,3.28,3.288,3.809,2.21,3.065,2.715,3.829,2.713,2.778,1.848,1.802],[5.615,4.527,3.274,4.896,5.798,4.303,5.112,5.196,5.091,4.841,4.076,3.927,4.346,2.516,3.715]],"stdGridPct":[[7.126,7.838,6.405,5.404,5.615,5.771,5.601,4.569,5.227,5.455,5.058,5.14,7.697,7.15,7.165],[7.022,5.239,5.2,5.314,4.78,4.438,4.208,4.271,4.506,4.802,4.729,5.1,5.442,5.662,7.128],[6.15,4.999,5.115,4.796,3.846,4.111,3.068,4.113,3.621,3.975,4.005,4.105,5.109,5.673,7.739],[5.701,5.54,4.291,3.789,3.631,3.589,3.063,2.98,3.045,3.681,3.896,4.461,4.727,5.514,5.604],[6.228,5.881,4.307,4.018,3.289,3.376,3.189,2.934,2.987,3.427,3.541,4.034,4.463,5.021,5.689],[6.414,5.08,4.213,4.098,2.609,2.943,2.974,2.51,2.412,2.53,3.794,3.652,4.184,5.036,6.694],[6.126,5.357,4.452,3.335,3.119,2.483,2.542,2.424,2.388,2.915,3.066,3.417,3.851,5.553,5.532],[5.328,4.608,4.237,3.551,2.648,2.719,2.02,2.222,2.399,2.518,2.95,3.134,4.127,4.658,6.351],[6.48,5.433,3.866,3.245,3.151,2.562,2.467,2.764,2.457,2.373,3.312,3.353,4.054,4.588,6.393],[6.154,4.88,3.723,3.316,3.382,2.981,3.204,2.666,2.799,2.631,2.89,3.745,4.15,5.038,5.387],[6.072,5.134,4.622,3.829,3.88,3.153,3.085,2.66,2.988,3.045,3.142,3.65,4.478,5.251,6.309],[6.979,5.178,4.72,4.274,3.869,3.671,3.067,2.857,3.286,3.484,3.38,3.907,4.986,5.353,6.925],[5.889,6.659,4.808,4.413,3.744,4.232,3.72,3.394,3.873,3.617,4.683,4.25,5.345,6.095,7.386],[6.797,5.798,5.474,5.375,5.266,4.347,4.304,4.352,3.768,4.668,4.403,4.755,5.616,6.016,6.992],[8.081,5.408,6.259,5.321,5.662,4.555,5.104,5.217,5.413,5.375,5.765,5.427,7.326,6.81,8.206]],"rsseGridPct":[[7.304,8.587,7.239,6.768,7.112,8.376,7.329,6.569,7.813,6.725,7.101,6.424,8.796,8.428,7.277],[7.085,5.693,6.09,6.072,5.566,5.23,4.661,5.202,5.417,5.773,5.13,5.491,5.657,6.025,7.431],[6.565,5.04,5.14,5.062,3.937,4.508,3.617,4.315,4.045,4.206,4.071,4.403,5.129,6.083,7.803],[5.76,5.618,4.362,3.85,3.845,3.659,3.102,3.026,3.225,3.734,3.943,4.496,4.873,5.524,5.794],[6.477,6.025,4.395,4.134,3.289,3.404,3.299,2.959,2.989,3.428,3.584,4.074,4.47,5.056,5.695],[6.438,5.192,4.245,4.116,2.679,2.952,2.975,2.536,2.478,2.54,3.84,3.671,4.205,5.069,6.827],[6.248,5.387,4.598,3.342,3.138,2.524,2.545,2.603,2.391,2.943,3.082,3.45,3.874,5.585,5.57],[5.524,4.639,4.408,3.648,2.696,2.733,2.3,2.222,2.46,2.528,3.022,3.259,4.137,4.689,6.548],[6.703,5.433,3.887,3.283,3.165,2.573,2.472,2.807,2.51,2.381,3.326,3.461,4.056,4.617,6.396],[6.233,4.926,3.739,3.35,3.393,2.99,3.209,2.697,2.807,2.706,2.907,3.766,4.248,5.181,5.415],[6.153,5.162,4.642,3.895,3.895,3.16,3.142,2.674,2.996,3.053,3.25,3.694,4.502,5.263,6.329],[7.109,5.194,4.807,4.401,4.056,3.888,3.133,2.869,3.307,3.569,3.386,3.908,5.057,5.426,6.954],[6.059,6.853,4.962,4.528,3.904,4.353,4.257,3.82,4.085,3.726,4.704,4.393,5.441,6.149,7.44],[7.454,6.504,6.043,6.265,6.204,5.45,5.747,4.881,4.857,5.4,5.835,5.475,6.266,6.293,7.221],[9.84,7.053,7.063,7.23,8.103,6.266,7.224,7.363,7.431,7.234,7.06,6.699,8.518,7.26,9.008]]}},"taylor35":{"axis":[-0.9,-0.771,-0.643,-0.514,-0.386,-0.257,-0.129,0,0.129,0.257,0.386,0.514,0.643,0.771,0.9],"snrDb":25,"gridN":15,"mcTrials":40,"sinc":{"avgBiasPct":42.61,"avgStdPct":2.22,"avgRssePct":42.67,"avgCrlbPct":4.93,"biasGridPct":[[69.468,65.854,63.466,60.062,56.144,54.317,52.268,52.203,52.61,54.344,56.17,59.303,63.08,67.126,70.018],[67.458,61.717,57.604,54.126,50.299,47.189,45.724,45.386,45.437,47.52,49.764,53.967,57.268,62.34,65.978],[63.116,58.191,53.043,48.112,43.903,40.496,38.423,37.973,38.38,40.583,43.588,47.942,52.747,57.621,62.747],[59.149,53.266,48.453,42.47,37.851,33.628,30.934,29.976,31.019,33.542,37.284,42.447,48.365,52.775,59.751],[56.968,49.95,43.805,37.188,31.858,26.828,23.786,22.453,23.605,26.695,32.001,37.49,43.714,49.877,56.607],[54.149,47.365,40.351,33.66,27.376,21.242,16.892,14.952,16.698,20.955,27.338,33.822,40.298,47.489,54.671],[53.036,45.263,38.511,30.878,23.952,16.781,10.352,7.557,10.565,16.859,23.633,31.079,38.478,45.513,52.969],[52.544,44.784,37.801,30.186,22.185,14.859,7.299,0.225,7.468,15.063,22.64,30.146,37.94,44.957,51.989],[53.191,45.84,38.261,30.987,23.701,16.72,10.642,7.281,10.784,16.89,23.518,30.705,38.32,45.366,52.969],[54.37,47.217,40.423,33.696,27.068,21.26,16.77,14.96,16.822,21.236,27.371,33.637,40.397,47.592,54.516],[55.651,49.937,43.924,37.497,31.695,27.129,23.824,22.5,23.617,26.936,31.65,37.549,43.902,50.263,57.146],[59.416,53.461,47.693,42.381,37.97,33.518,30.968,30.424,30.986,33.473,37.796,42.586,47.56,54.577,59.624],[63.169,57.414,52.558,47.667,43.869,40.775,37.966,37.564,38.575,40.759,43.821,47.736,52.957,57.927,62.531],[66.651,61.68,58.451,54.038,49.849,47.581,45.995,45.164,45.085,47.301,50.813,53.925,57.695,62.41,66.813],[69.806,66.318,63.06,59.754,56.358,54.059,52.693,52.867,52.985,54.381,56.871,58.839,63.897,66.782,69.915]],"stdGridPct":[[5.589,5.175,3.715,2.932,3.006,2.843,2.661,2.539,2.737,2.602,2.836,3.354,4.416,3.92,5.331],[4.424,3.848,2.675,2.582,2.218,2.111,1.77,2.121,1.615,2.222,2.281,2.676,2.727,3.456,4.366],[3.597,2.776,2.509,1.959,2.145,1.677,1.456,1.498,1.724,1.697,2.006,2.045,2.365,3.523,3.315],[3.023,2.491,2.164,1.848,1.782,1.476,1.501,1.326,1.381,1.625,1.608,2.042,2.302,2.699,3.701],[2.646,2.367,2.176,1.519,1.64,1.384,1.373,1.375,1.436,1.361,1.51,1.779,1.624,2.512,3.327],[2.576,1.925,1.856,1.741,1.375,1.278,1.368,1.194,1.354,1.298,1.23,1.704,1.616,2.272,2.346],[2.523,1.915,1.546,1.536,1.481,1.266,1.305,1.215,1.065,1.083,1.533,1.422,1.768,2.359,2.436],[2.565,2.031,1.598,1.508,1.397,1.234,1.143,0.99,1.208,1.19,1.411,1.489,1.818,1.637,2.5],[2.599,1.887,1.508,1.436,1.223,1.178,1.043,1.066,1.263,1.215,1.243,1.465,1.658,2.057,2.692],[2.744,2.271,1.802,1.595,1.503,1.074,1.317,1.134,1.311,1.212,1.3,1.432,1.91,2.119,2.535],[3.063,2.222,1.782,1.929,1.338,1.239,1.422,1.139,1.254,1.327,1.651,1.681,1.748,2.179,3.031],[2.794,2.134,2.032,1.946,1.545,1.552,1.586,1.629,1.592,1.443,1.82,2.031,2.406,2.499,2.463],[4.414,2.645,3.272,2.094,1.957,2.042,1.751,1.713,1.681,1.683,1.973,2.239,2.319,3.092,4.158],[4.661,3.539,3.225,2.682,2.617,2.146,2.111,1.901,2.33,2.095,2.344,2.721,3.421,4.059,4.167],[5.347,4.248,3.286,3.666,2.829,2.612,2.829,2.562,2.372,2.723,3.037,3.558,3.512,4.517,5.317]],"rsseGridPct":[[69.692,66.057,63.574,60.133,56.224,54.392,52.336,52.264,52.682,54.406,56.241,59.398,63.234,67.24,70.221],[67.603,61.837,57.666,54.187,50.348,47.236,45.759,45.436,45.466,47.572,49.817,54.034,57.333,62.436,66.122],[63.218,58.257,53.102,48.152,43.955,40.531,38.45,38.003,38.418,40.618,43.634,47.986,52.8,57.728,62.835],[59.226,53.325,48.501,42.51,37.893,33.66,30.97,30.005,31.05,33.581,37.319,42.496,48.42,52.844,59.866],[57.03,50.006,43.859,37.219,31.9,26.863,23.826,22.495,23.649,26.73,32.036,37.532,43.744,49.94,56.705],[54.21,47.404,40.394,33.705,27.41,21.281,16.947,14.999,16.753,20.995,27.366,33.865,40.331,47.544,54.722],[53.096,45.303,38.542,30.917,23.998,16.829,10.434,7.654,10.618,16.894,23.683,31.111,38.518,45.574,53.025],[52.607,44.83,37.835,30.224,22.229,14.91,7.388,1.015,7.565,15.11,22.684,30.183,37.984,44.987,52.049],[53.254,45.879,38.29,31.02,23.733,16.762,10.693,7.359,10.858,16.933,23.551,30.74,38.356,45.413,53.038],[54.439,47.271,40.463,33.733,27.11,21.287,16.822,15.003,16.873,21.27,27.402,33.668,40.442,47.639,54.575],[55.735,49.987,43.96,37.547,31.723,27.157,23.866,22.529,23.65,26.968,31.693,37.586,43.936,50.31,57.227],[59.482,53.504,47.736,42.425,38.001,33.554,31.008,30.467,31.026,33.504,37.84,42.635,47.62,54.635,59.675],[63.323,57.475,52.659,47.713,43.912,40.827,38.006,37.604,38.612,40.794,43.865,47.789,53.008,58.01,62.669],[66.814,61.781,58.54,54.104,49.918,47.629,46.043,45.204,45.146,47.347,50.868,53.993,57.796,62.541,66.943],[70.01,66.454,63.146,59.866,56.429,54.122,52.769,52.929,53.038,54.449,56.952,58.947,63.994,66.935,70.117]]},"scs":{"avgBiasPct":6.74,"avgStdPct":4.35,"avgRssePct":8.3,"avgCrlbPct":4.93,"biasGridPct":[[11.591,11.821,13.613,13.849,13.236,13.58,13.176,13.515,13.692,13.672,13.346,13.285,13.215,13.274,11.365],[5.536,4.604,5.328,6.319,6.376,5.981,6.536,6.866,5.956,6.643,5.393,6.081,4.889,5.194,3.892],[1.567,0.447,0.418,0.268,0.383,0.611,0.805,1.315,1.09,0.687,0.737,0.595,0.85,1.361,2.025],[6.905,6.532,4.278,4.956,3.841,3.969,3.725,3.614,3.561,4.009,5.002,4.747,4.797,7.407,6.06],[8.657,9.104,7.789,8.38,6.824,6.688,5.598,5.666,5.953,6.938,6.542,7.758,8.325,9.449,9.268],[11.925,10.211,9.422,7.886,6.323,6.184,5.398,5.556,5.768,6.985,6.577,7.465,9.591,9.897,10.207],[10.615,11.173,8.287,7.774,5.728,4.903,4.327,3.063,3.968,4.626,6.566,7.031,8.437,10.49,11.136],[9.819,10.725,8.195,6.916,6.451,4.211,2.605,0.691,2.004,3.661,5.202,6.866,7.588,10.013,12.555],[10.612,9.569,9.019,7.642,6.36,4.96,3.786,3.927,3.254,4.687,6.727,8.25,8.868,10.458,10.985],[10.34,10.388,8.977,8.022,7.301,6.315,5.559,5.466,5.412,6.399,6.474,8.079,9.409,9.727,10.674],[10.685,9.051,7.54,7.355,7.057,5.992,5.577,5.624,5.968,6.575,7.114,7.434,7.675,8.492,8.882],[6.762,6.111,5.731,5.131,3.699,4.161,3.726,2.788,3.534,4.252,4.086,4.801,5.992,4.647,6.554],[0.891,2.036,1.163,0.935,0.216,0.873,0.866,0.658,0.939,0.7,0.606,0.888,0.597,1.422,2.288],[4.143,4.4,6.649,6.09,5.836,6.373,6.711,6.57,5.89,6.336,7.018,6.119,5.297,5.466,4.605],[11.204,12.143,12.994,13.692,13.704,13.405,13.74,14.244,13.994,13.854,13.829,12.394,13.964,12.881,11.86]],"stdGridPct":[[6.373,6.647,4.929,4.204,3.822,3.721,3.41,3.619,4.233,3.877,3.862,4.455,5.528,5.651,6.715],[6.371,5.501,4.099,3.993,3.548,3.381,3.077,3.428,2.798,3.448,3.904,4.352,4.511,5.55,5.637],[6.124,4.509,4.491,3.617,4.011,3.211,2.821,2.988,3.527,3.191,3.529,3.845,4.247,5.523,5.639],[5.823,4.946,4.658,4.127,3.842,3.255,3.232,2.807,3.058,3.532,3.478,4.283,5.205,5.453,6.906],[5.571,5.397,5.139,3.685,3.966,3.174,3.309,3.346,3.432,3.21,3.835,4.053,3.863,5.707,7.05],[6.128,4.75,4.685,4.492,3.653,3.369,3.633,3.182,3.673,3.453,3.25,4.397,4.002,5.209,5.442],[6.028,4.996,4.359,4.258,4.173,3.584,3.644,3.454,3.041,3.026,4.292,3.818,4.898,5.93,6.118],[6.062,5.766,4.639,4.456,4.042,3.61,3.309,2.815,3.478,3.428,4.011,4.235,4.978,4.672,6.802],[5.865,5.193,4.168,3.915,3.501,3.311,2.943,3.023,3.621,3.47,3.518,3.766,4.459,5.596,7.001],[6.576,5.656,4.574,4.052,3.974,2.82,3.565,2.928,3.496,3.257,3.446,3.773,4.78,5.339,5.991],[6.748,5.079,4.137,4.464,3.17,3.053,3.49,2.669,3.077,3.295,3.856,3.938,4.021,4.787,6.377],[5.403,4.205,4.305,4.349,3.309,3.23,3.34,3.599,3.338,3.122,3.988,4.323,4.857,4.854,5.129],[6.761,4.499,5.71,4.095,3.674,4.204,3.364,3.557,3.131,3.427,3.663,4.198,4.575,5.301,6.517],[6.394,5.377,4.72,4.332,4.287,4.021,3.506,3.107,3.662,3.726,3.661,4.199,5.466,6.039,5.915],[7.444,5.825,5.035,4.906,3.763,3.666,3.829,3.746,3.856,4.144,4.164,4.914,4.86,6.487,6.022]],"rsseGridPct":[[13.228,13.561,14.478,14.473,13.777,14.08,13.61,13.991,14.332,14.211,13.893,14.012,14.324,14.427,13.2],[8.44,7.174,6.723,7.474,7.297,6.871,7.224,7.674,6.58,7.484,6.658,7.478,6.652,7.602,6.85],[6.321,4.531,4.51,3.627,4.029,3.269,2.933,3.264,3.692,3.264,3.605,3.891,4.331,5.689,5.992],[9.032,8.193,6.324,6.45,5.432,5.133,4.932,4.576,4.693,5.343,6.092,6.394,7.079,9.198,9.187],[10.295,10.583,9.331,9.154,7.893,7.403,6.503,6.58,6.871,7.644,7.583,8.753,9.178,11.039,11.645],[13.407,11.262,10.522,9.075,7.302,7.042,6.506,6.403,6.838,7.792,7.336,8.664,10.392,11.184,11.567],[12.208,12.239,9.364,8.864,7.087,6.073,5.657,4.616,4.999,5.527,7.845,8.001,9.756,12.05,12.705],[11.539,12.177,9.417,8.227,7.612,5.547,4.212,2.899,4.014,5.015,6.568,8.067,9.075,11.049,14.279],[12.125,10.888,9.936,8.586,7.26,5.964,4.795,4.956,4.869,5.832,7.591,9.069,9.926,11.862,13.026],[12.254,11.828,10.075,8.987,8.313,6.916,6.604,6.201,6.443,7.181,7.333,8.917,10.553,11.096,12.241],[12.638,10.379,8.601,8.603,7.736,6.725,6.578,6.225,6.715,7.354,8.092,8.412,8.665,9.749,10.934],[8.655,7.418,7.168,6.726,4.963,5.268,5.004,4.552,4.861,5.275,5.709,6.46,7.713,6.719,8.323],[6.819,4.938,5.828,4.2,3.68,4.294,3.473,3.617,3.268,3.498,3.713,4.291,4.614,5.489,6.907],[7.619,6.948,8.154,7.474,7.242,7.536,7.571,7.268,6.935,7.351,7.915,7.421,7.612,8.146,7.497],[13.452,13.467,13.935,14.544,14.211,13.897,14.263,14.728,14.516,14.46,14.442,13.333,14.785,14.422,13.302]]},"scs2":{"avgBiasPct":1.17,"avgStdPct":4.68,"avgRssePct":4.89,"avgCrlbPct":4.93,"biasGridPct":[[1.851,1.789,4.147,4.233,2.295,3.442,2.26,3.216,3.036,3.608,2.352,2.743,3.342,3.704,2.193],[3.123,1.326,1.287,2.809,2.528,1.293,1.985,2.611,1.606,2.247,1.028,2.217,1.002,1.889,1.526],[1.334,1.552,1.315,1.122,1.371,1.303,1.294,1.909,1.252,1.294,0.495,0.996,0.97,0.357,0.882],[0.786,0.997,1.31,0.602,1.397,0.757,0.582,0.302,0.697,0.342,1.099,0.339,1.059,1.796,0.812],[0.626,0.859,0.231,0.948,0.095,0.847,0.7,0.446,0.177,0.912,0.302,0.664,0.334,0.934,0.277],[1.27,0.57,0.493,0.105,0.748,0.254,0.336,0.378,0.448,0.701,0.507,0.703,0.671,0.436,0.361],[0.179,1.408,0.335,0.542,0.453,0.073,0.639,0.141,0.291,0.184,0.434,0.673,0.299,0.808,0.383],[0.736,1.128,0.186,0.587,0.951,0.487,0.752,0.549,0.23,0.073,0.17,0.537,0.608,0.671,1.764],[0.194,0.494,0.431,0.348,0.332,0.305,0.232,0.622,0.383,0.517,0.647,0.78,0.257,1.009,0.619],[0.107,0.721,0.229,0.186,0.358,0.339,0.591,0.437,0.328,0.18,0.639,0.129,0.58,0.036,0.598],[1.865,0.629,0.521,0.58,0.378,0.548,0.554,0.42,0.269,0.306,0.491,0.27,0.411,0.554,0.424],[0.52,0.595,0.49,0.385,1.166,0.847,1.011,1.445,0.719,0.671,0.852,0.691,0.547,1.384,0.601],[1.298,1.129,0.694,0.356,1.264,1.588,0.593,1.046,1.584,1.577,0.996,0.58,0.962,1.826,0.518],[2.091,0.72,2.989,2.632,1.254,2.295,2.697,2.437,0.692,1.533,3.138,2.225,1.462,2.239,1.52],[2.041,2.846,3.203,3.557,2.711,2.856,2.909,4.292,3.596,3.56,3.7,2.717,4.647,3.633,2.514]],"stdGridPct":[[8.849,8.52,6.678,5.555,5.808,5.542,5.247,5.122,5.645,5.283,5.618,6.343,7.784,6.715,8.471],[7.342,7.034,5.449,4.981,4.695,4.535,3.901,4.67,3.599,4.508,4.821,5.543,5.46,6.694,7.122],[6.821,5.429,5.348,4.316,4.647,3.735,3.322,3.359,3.85,3.789,4.545,4.548,4.983,6.901,6.26],[6.393,5.366,4.888,4.228,4.156,3.466,3.385,3.151,3.118,3.642,3.708,4.518,5.256,5.881,7.55],[5.488,5.21,4.985,3.634,3.847,3.171,3.247,3.241,3.426,3.178,3.588,4.145,3.775,5.607,6.915],[5.727,4.333,4.406,4.076,3.243,3.038,3.267,2.854,3.26,3.094,2.904,4.004,3.711,4.932,5.062],[5.381,4.44,3.803,3.67,3.581,3.044,3.08,2.918,2.509,2.549,3.711,3.35,4.248,5.272,5.506],[5.209,4.799,4.017,3.755,3.411,3.02,2.755,2.338,2.925,2.884,3.362,3.615,4.282,3.949,5.893],[5.267,4.485,3.678,3.443,2.974,2.781,2.512,2.554,3.05,2.922,3.032,3.367,3.918,4.922,6.18],[6.138,5.259,4.239,3.602,3.582,2.525,3.113,2.67,3.109,2.85,3.046,3.384,4.408,4.95,5.636],[6.75,5.239,4.269,4.268,3.11,2.857,3.406,2.643,2.91,3.186,3.802,3.831,3.971,4.74,6.241],[5.84,4.59,4.632,4.562,3.43,3.618,3.665,3.819,3.725,3.361,4.239,4.687,5.402,5.311,5.505],[8.116,5.149,6.878,4.63,4.228,4.702,3.985,4.014,3.847,3.877,4.448,4.944,4.969,6.204,7.223],[8.4,6.58,6.297,5.578,5.588,4.61,4.604,4.108,5.006,4.587,5.087,5.393,6.863,7.243,7.402],[8.817,7.278,6.256,6.727,5.316,5.062,5.619,5.29,4.854,5.416,5.918,6.624,6.293,7.632,8.173]],"rsseGridPct":[[9.041,8.706,7.861,6.984,6.245,6.524,5.713,6.048,6.41,6.397,6.09,6.91,8.471,7.669,8.751],[7.979,7.158,5.599,5.718,5.332,4.716,4.377,5.35,3.941,5.037,4.929,5.97,5.552,6.955,7.283],[6.95,5.647,5.507,4.459,4.845,3.956,3.565,3.863,4.049,4.004,4.572,4.656,5.077,6.91,6.321],[6.441,5.458,5.061,4.27,4.385,3.547,3.434,3.166,3.195,3.658,3.867,4.531,5.361,6.149,7.594],[5.523,5.281,4.99,3.755,3.849,3.282,3.321,3.272,3.43,3.306,3.6,4.197,3.79,5.684,6.921],[5.866,4.37,4.433,4.077,3.328,3.049,3.284,2.879,3.291,3.173,2.948,4.065,3.771,4.951,5.075],[5.384,4.657,3.817,3.709,3.609,3.045,3.145,2.921,2.526,2.555,3.736,3.417,4.258,5.334,5.52],[5.26,4.93,4.022,3.8,3.541,3.059,2.856,2.402,2.934,2.885,3.366,3.655,4.325,4.006,6.152],[5.271,4.512,3.703,3.46,2.993,2.797,2.523,2.629,3.074,2.967,3.1,3.457,3.926,5.025,6.211],[6.139,5.308,4.245,3.607,3.6,2.548,3.169,2.706,3.126,2.856,3.112,3.386,4.446,4.95,5.667],[7.003,5.277,4.301,4.308,3.133,2.909,3.45,2.676,2.923,3.201,3.834,3.84,3.992,4.773,6.255],[5.863,4.628,4.658,4.578,3.623,3.716,3.802,4.083,3.794,3.428,4.324,4.737,5.429,5.488,5.538],[8.219,5.271,6.913,4.644,4.413,4.963,4.028,4.148,4.16,4.185,4.558,4.978,5.062,6.468,7.242],[8.656,6.62,6.97,6.167,5.727,5.15,5.336,4.776,5.053,4.836,5.977,5.834,7.017,7.581,7.557],[9.05,7.815,7.028,7.609,5.968,5.812,6.327,6.812,6.041,6.481,6.979,7.159,7.823,8.452,8.55]]}}},"heroSnrCurves":{"snrDb":[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40],"taylor25":{"sinc":{"rssePct":[93.213,75.236,64.302,47.326,41.986,36.751,35.434,33.611,34.027,33.085,32.656,33.018,33.105,32.946,32.902,32.838,32.626,32.675,32.702,32.714,32.685],"crlbPct":[91.331,72.547,57.626,45.774,36.36,28.881,22.941,18.223,14.475,11.498,9.133,7.255,5.763,4.577,3.636,2.888,2.294,1.822,1.447,1.15,0.913]},"scs":{"rssePct":[104.483,84.628,70.019,46.506,38.559,27.492,22.496,18.479,16.079,14.348,12.522,11.776,10.754,9.969,9.884,9.306,9.277,9.097,8.967,8.87,8.913],"crlbPct":[91.331,72.547,57.626,45.774,36.36,28.881,22.941,18.223,14.475,11.498,9.133,7.255,5.763,4.577,3.636,2.888,2.294,1.822,1.447,1.15,0.913]},"scs2":{"rssePct":[115.09,92.971,77.83,51.314,40.652,28.093,22.154,17.447,13.943,11.899,9.174,7.362,5.978,4.761,4.228,3.422,2.959,2.548,2.31,2.112,1.969],"crlbPct":[91.331,72.547,57.626,45.774,36.36,28.881,22.941,18.223,14.475,11.498,9.133,7.255,5.763,4.577,3.636,2.888,2.294,1.822,1.447,1.15,0.913]}},"taylor35":{"sinc":{"rssePct":[87.322,69.073,57.262,52.858,46.513,45.897,46.07,45.522,45.607,46.018,46.047,45.991,45.845,46.129,46.025,46.008,46.009,45.908,45.923,45.94,45.921],"crlbPct":[95.456,75.824,60.229,47.841,38.002,30.186,23.978,19.046,15.129,12.017,9.546,7.582,6.023,4.784,3.8,3.019,2.398,1.905,1.513,1.202,0.955]},"scs":{"rssePct":[115.782,88.57,68.464,51.669,39.599,29.246,22.869,18.987,16.227,13.679,11.791,10.511,9.772,8.774,8.506,8.369,8.097,7.914,7.783,7.71,7.673],"crlbPct":[95.456,75.824,60.229,47.841,38.002,30.186,23.978,19.046,15.129,12.017,9.546,7.582,6.023,4.784,3.8,3.019,2.398,1.905,1.513,1.202,0.955]},"scs2":{"rssePct":[128.957,98.16,75.951,57.894,41.501,31.021,23.487,18.462,15.014,11.904,9.271,7.486,6.068,4.753,3.855,3.341,2.905,2.319,2.013,1.855,1.656],"crlbPct":[95.456,75.824,60.229,47.841,38.002,30.186,23.978,19.046,15.129,12.017,9.546,7.582,6.023,4.784,3.8,3.019,2.398,1.905,1.513,1.202,0.955]}}},"headline":{"ring10EqEnergyRssePct":16.41,"rings64EqEnergyRssePct":14.79,"rings64MsPerSolve":0.1343,"dense100EqEnergyRssePct":16.76},"tradeStudies":{"scaling":[{"presetId":"2x2","label":"2×2 T1600","subarrays":8,"subGrid":"4×2","taper":"Taylor 25 dB","ptnbwGeomMrad":25,"sincBiasPct":30.71,"sincRssePct":30.89,"scsBiasPct":7.53,"scsStdPct":4.08,"scsRssePct":8.98,"scs2BiasPct":1.45,"scs2RssePct":4.86,"crlbPct":4.73,"reductionRatio":6.4,"scsMsPerSolve":0.0192,"scs2MsPerSolve":0.0263},{"presetId":"2x2","label":"2×2 T1600","subarrays":8,"subGrid":"4×2","taper":"Taylor 35 dB","ptnbwGeomMrad":25,"sincBiasPct":42.61,"sincRssePct":42.67,"scsBiasPct":6.74,"scsStdPct":4.35,"scsRssePct":8.3,"scs2BiasPct":1.17,"scs2RssePct":4.89,"crlbPct":4.93,"reductionRatio":8.7,"scsMsPerSolve":0.0213,"scs2MsPerSolve":0.0149},{"presetId":"5x5","label":"5×5 T1600","subarrays":20,"subGrid":"5×4","taper":"Taylor 25 dB","ptnbwGeomMrad":10,"sincBiasPct":30.71,"sincRssePct":30.89,"scsBiasPct":2.44,"scsStdPct":4.73,"scsRssePct":5.38,"scs2BiasPct":0.67,"scs2RssePct":4.74,"crlbPct":4.73,"reductionRatio":6.5,"scsMsPerSolve":0.0379,"scs2MsPerSolve":0.0312},{"presetId":"5x5","label":"5×5 T1600","subarrays":20,"subGrid":"5×4","taper":"Taylor 35 dB","ptnbwGeomMrad":10,"sincBiasPct":42.61,"sincRssePct":42.67,"scsBiasPct":4.57,"scsStdPct":5.01,"scsRssePct":6.82,"scs2BiasPct":0.69,"scs2RssePct":4.9,"crlbPct":4.93,"reductionRatio":8.7,"scsMsPerSolve":0.0435,"scs2MsPerSolve":0.0198},{"presetId":"6x8","label":"6×8 T1600","subarrays":32,"subGrid":"4×8","taper":"Taylor 25 dB","ptnbwGeomMrad":7.22,"sincBiasPct":31.22,"sincRssePct":31.4,"scsBiasPct":2.17,"scsStdPct":4.82,"scsRssePct":5.33,"scs2BiasPct":0.68,"scs2RssePct":4.83,"crlbPct":4.83,"reductionRatio":6.5,"scsMsPerSolve":0.0769,"scs2MsPerSolve":0.036},{"presetId":"6x8","label":"6×8 T1600","subarrays":32,"subGrid":"4×8","taper":"Taylor 35 dB","ptnbwGeomMrad":7.22,"sincBiasPct":43.32,"sincRssePct":43.39,"scsBiasPct":4.04,"scsStdPct":5.1,"scsRssePct":6.56,"scs2BiasPct":0.7,"scs2RssePct":5.01,"crlbPct":5.03,"reductionRatio":8.7,"scsMsPerSolve":0.0744,"scs2MsPerSolve":0.0254}],"initComparison":[{"config":"2×2 T1600 (Uniform)","snrDb":5,"boresightRssePct":63.52,"maxBeamRssePct":81.63,"crlbPct":40.23,"deltaPp":-18.11},{"config":"2×2 T1600 (Uniform)","snrDb":15,"boresightRssePct":17.7,"maxBeamRssePct":16.02,"crlbPct":12.72,"deltaPp":1.67},{"config":"2×2 T1600 (Uniform)","snrDb":30,"boresightRssePct":8.85,"maxBeamRssePct":8.85,"crlbPct":2.26,"deltaPp":0},{"config":"2×2 T1600 (Taylor 25 dB)","snrDb":5,"boresightRssePct":56.31,"maxBeamRssePct":66.64,"crlbPct":48.54,"deltaPp":-10.32},{"config":"2×2 T1600 (Taylor 25 dB)","snrDb":15,"boresightRssePct":16.28,"maxBeamRssePct":16.28,"crlbPct":15.35,"deltaPp":0},{"config":"2×2 T1600 (Taylor 25 dB)","snrDb":30,"boresightRssePct":8.39,"maxBeamRssePct":8.39,"crlbPct":2.73,"deltaPp":0},{"config":"5×5 T1600 (Taylor 25 dB)","snrDb":5,"boresightRssePct":64.25,"maxBeamRssePct":76.41,"crlbPct":48.54,"deltaPp":-12.17},{"config":"5×5 T1600 (Taylor 25 dB)","snrDb":15,"boresightRssePct":15.89,"maxBeamRssePct":15.89,"crlbPct":15.35,"deltaPp":0},{"config":"5×5 T1600 (Taylor 25 dB)","snrDb":30,"boresightRssePct":3.53,"maxBeamRssePct":3.53,"crlbPct":2.73,"deltaPp":0}],"beamBudget":[{"layoutType":"ring10","label":"10-Beam Ring (0.75 PTNBW)","numBeams":10,"perBeamSnrDb":15,"rssePct":16.41,"crlbPct":15.35,"msPerSolve":0.0289,"workingMemKB":0.63,"edgeFeasibility":"Ideal (MCU / Low-SWaP DSP)"},{"layoutType":"rings64","label":"64-Beam (8 Concentric Rings)","numBeams":64,"perBeamSnrDb":6.94,"rssePct":14.79,"crlbPct":13.73,"msPerSolve":0.1343,"workingMemKB":4,"edgeFeasibility":"Practical (FPGA / Edge DSP)"},{"layoutType":"dense100","label":"Dense 100×100 (10,000 Beams)","numBeams":10000,"perBeamSnrDb":-15,"rssePct":16.76,"crlbPct":13.91,"msPerSolve":2.305,"workingMemKB":625,"edgeFeasibility":"Infeasible on Edge (1,000× beams)"}],"beamBudgetTotalEnergySnrDb":25}}</script>
+  <script>
+    const M = JSON.parse(document.getElementById('metrics-data').textContent);
+
+    const SERIES = ['#1E4D8C', '#C84B28', '#157F5B', '#C48A14', '#7A4B94', '#5C6778'];
+    const PARULA = [
+      [0.0, '#352A87'],
+      [0.2, '#0F6CD6'],
+      [0.4, '#1AA0B2'],
+      [0.6, '#6EBE74'],
+      [0.8, '#F6C437'],
+      [1.0, '#F9FB0E']
+    ];
+    const PLOT_CFG = { responsive: true, displaylogo: false, displayModeBar: false };
+    const BASE = {
+      paper_bgcolor: '#FFFFFF',
+      plot_bgcolor: '#FFFFFF',
+      font: { family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif', color: '#161B22', size: 12 },
+      xaxis: { gridcolor: '#E8E5DD', zerolinecolor: '#CBD5E1' },
+      yaxis: { gridcolor: '#E8E5DD', zerolinecolor: '#CBD5E1' }
+    };
+
+    const b10 = M.tradeStudies.beamBudget[0];
+    const b64 = M.tradeStudies.beamBudget[1];
+    document.getElementById('kpiBudget64Sub').textContent =
+      'vs. ' + b10.rssePct.toFixed(1) + '% (10-beam) · ' + b64.msPerSolve.toFixed(2) + ' ms/solve';
+
+    // Figure 1: Single-Target 2D ML Likelihood Contour (Exact Element Truth -> Sinc vs SCS)
+    function renderFig1Panel(divId, title, solObj, surfObj) {
+      const st = M.heroSingleTarget;
+      const traces = [
+        {
+          x: surfObj.uNorm, y: surfObj.vNorm, z: surfObj.zDb,
+          type: 'contour', colorscale: PARULA, zmin: surfObj.zMin, zmax: surfObj.zMax,
+          ncontours: 20, contours: { coloring: 'fill', showlines: true },
+          line: { color: 'rgba(255,255,255,0.28)', width: 0.7 },
+          colorbar: { title: 'ML (dB)', thickness: 11, len: 0.78, x: 1.02 },
+          hovertemplate: 'u=%{x:.2f} PTNBW<br>v=%{y:.2f} PTNBW<br>L=%{z:.2f} dB<extra></extra>'
+        },
+        {
+          x: [-1, 1, 1, -1, -1], y: [-1, -1, 1, 1, -1], mode: 'lines', name: '±1 PTNBW Null',
+          line: { color: 'rgba(255,255,255,0.75)', dash: 'dot', width: 1.4 }, hoverinfo: 'skip'
+        },
+        {
+          x: st.beamRingU, y: st.beamRingV, mode: 'markers', name: '10-Beam Ring',
+          marker: { size: 7, symbol: 'circle-open', color: '#FFFFFF', line: { width: 1.8, color: '#FFFFFF' } }, hoverinfo: 'skip'
+        },
+        {
+          x: solObj.uPathNorm, y: solObj.vPathNorm, mode: 'lines+markers', name: 'LM Steps (' + solObj.stepsUsed + ')',
+          line: { color: '#FFFFFF', width: 2.4 },
+          marker: { size: 5.5, color: '#161B22', line: { color: '#FFFFFF', width: 1.3 } }
+        },
+        {
+          x: [0], y: [0], mode: 'markers', name: 'Init (0,0)',
+          marker: { size: 9, symbol: 'square', color: '#C48A14', line: { color: '#FFFFFF', width: 1.4 } }
+        },
+        {
+          x: [st.uTrueNorm], y: [st.vTrueNorm], mode: 'markers', name: 'Truth',
+          marker: { size: 13, symbol: 'star', color: '#157F5B', line: { color: '#FFFFFF', width: 1.3 } }
+        },
+        {
+          x: [solObj.uHatNorm], y: [solObj.vHatNorm], mode: 'markers', name: 'ML Estimate',
+          marker: { size: 10, symbol: 'diamond', color: '#C84B28', line: { color: '#FFFFFF', width: 1.4 } }
+        }
+      ];
+
+      Plotly.react(divId, traces, {
+        ...BASE,
+        title: { text: title + ' (Err: ' + solObj.errPctPtnbw.toFixed(1) + '% PTNBW)', font: { size: 13 } },
+        xaxis: { ...BASE.xaxis, title: 'u / PTNBW<sub>u</sub>', range: [-1.35, 1.35] },
+        yaxis: { ...BASE.yaxis, title: 'v / PTNBW<sub>v</sub>', range: [-1.35, 1.35], scaleanchor: 'x', scaleratio: 1 },
+        legend: { orientation: 'h', y: -0.24, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
+        margin: { l: 52, r: 58, t: 40, b: 74 }
+      }, PLOT_CFG);
+    }
+
+    renderFig1Panel('plotFig1Sinc', 'Before: 2D Sinc Solver', M.heroSingleTarget.sinc, M.heroSingleTarget.surfSinc);
+    renderFig1Panel('plotFig1Scs', 'After: SCS Solver', M.heroSingleTarget.scs, M.heroSingleTarget.surfScs);
+
+    // Figure 2A: Beam Cuts (2D Sinc vs Exact 80x80 Element vs SCS vs SCS-C3)
+    const bc = M.heroBeamCutsAndAperture;
+    Plotly.react('plotFig2Cuts', [
+      { x: bc.uNorm, y: bc.sincUDb, mode: 'lines', name: '2D Sinc (λ/L)', line: { color: SERIES[0], width: 2.0 } },
+      { x: bc.uNorm, y: bc.exactTay35UDb, mode: 'lines', name: 'Exact 80×80 Elem (Taylor 35 dB)', line: { color: '#161B22', width: 2.5 } },
+      { x: bc.uNorm, y: bc.scs2Tay35UDb, mode: 'lines', name: 'SCS-C3 U-cut (3rd-Order)', line: { color: SERIES[2], width: 2.2, dash: 'dash' } },
+      { x: bc.uNorm, y: bc.scsTay35UDb, mode: 'lines', name: 'SCS U-cut (1st-Order)', line: { color: SERIES[1], width: 1.9 } },
+      { x: bc.uNorm, y: bc.scsUnifVDb, mode: 'lines', name: 'SCS V-cut AF (2 SA, Uniform)', line: { color: SERIES[3], width: 1.6, dash: 'dot' } }
+    ], {
+      ...BASE,
+      title: { text: '2×2 T1600 Beam Cuts: Sinc vs. Exact vs. SCS', font: { size: 13 } },
+      xaxis: { ...BASE.xaxis, title: 'Normalized Angle Offset (× PTNBW)', range: [-2.6, 2.6] },
+      yaxis: { ...BASE.yaxis, title: 'Normalized Power Gain (dB)', range: [-48, 2] },
+      shapes: [
+        { type: 'line', x0: -1, x1: -1, y0: -48, y1: 2, line: { color: '#94A3B8', width: 1.1, dash: 'dot' } },
+        { type: 'line', x0: 1, x1: 1, y0: -48, y1: 2, line: { color: '#94A3B8', width: 1.1, dash: 'dot' } },
+        { type: 'line', x0: 0.75, x1: 0.75, y0: -48, y1: 2, line: { color: '#C48A14', width: 1.1, dash: 'dashdot' } }
+      ],
+      annotations: [
+        { x: 2.0, y: 0.2, text: 'SCS AF Grating Lobe', showarrow: true, ax: -42, ay: 28, font: { size: 10.5, color: '#9A6B0A' } },
+        { x: 0.75, y: -44, text: '0.75 Ring', showarrow: false, font: { size: 10, color: '#9A6B0A' }, xanchor: 'left' }
+      ],
+      legend: { orientation: 'h', y: -0.24, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
+      margin: { l: 54, r: 20, t: 40, b: 74 }
+    }, PLOT_CFG);
+
+    // Figure 2B: 2x2 T1600 Aperture Taper Heatmap + Centroid Shift
+    const ap = bc.aperture;
+    const saShapes = ap.subarrays.map((s) => ({
+      type: 'rect', x0: s.xMin, x1: s.xMax, y0: s.yMin, y1: s.yMax,
+      line: { color: '#FFFFFF', width: 2 }, fillcolor: 'rgba(0,0,0,0)'
+    }));
+    Plotly.react('plotFig2Aperture', [
+      {
+        x: ap.x, y: ap.y, z: ap.zTaylor35,
+        type: 'heatmap', colorscale: PARULA, zmin: 0, zmax: 1,
+        colorbar: { title: 'Taper', thickness: 11, len: 0.78, x: 1.02 }
+      },
+      {
+        x: ap.subarrays.map((s) => s.cxGeom), y: ap.subarrays.map((s) => s.cyGeom),
+        mode: 'markers', name: 'Geometric Centers',
+        marker: { size: 9, symbol: 'circle-open', color: '#FFFFFF', line: { width: 2, color: '#FFFFFF' } }
+      },
+      {
+        x: ap.subarrays.map((s) => s.cx), y: ap.subarrays.map((s) => s.cy),
+        mode: 'markers', name: 'Taper Centroids (SCS)',
+        marker: { size: 8, symbol: 'circle', color: '#C84B28', line: { width: 1.5, color: '#FFFFFF' } },
+        text: ap.subarrays.map((s) => 'SA #' + s.index + ' | Gain ' + s.gain + '/' + s.numElems),
+        hovertemplate: '%{text}<br>(%{x:.1f}λ, %{y:.1f}λ)<extra></extra>'
+      }
+    ], {
+      ...BASE,
+      title: { text: '2×2 T1600 (4×2 SA) Taylor 35 dB Centroid Shift', font: { size: 13 } },
+      xaxis: { ...BASE.xaxis, title: 'x (wavelengths λ)', range: [-ap.Lx / 2, ap.Lx / 2] },
+      yaxis: { ...BASE.yaxis, title: 'y (wavelengths λ)', range: [-ap.Ly / 2, ap.Ly / 2], scaleanchor: 'x', scaleratio: 1 },
+      shapes: saShapes,
+      legend: { orientation: 'h', y: -0.24, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
+      margin: { l: 52, r: 58, t: 40, b: 74 }
+    }, PLOT_CFG);
+
+    // Figure 3: Bias vs. Variance 2D Parula Contour Maps
+    function robustMax(grid2D) {
+      const flat = grid2D.flat().filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+      return flat[Math.floor(0.98 * (flat.length - 1))] || 1;
+    }
+
+    function renderFig3(taperKey) {
+      const bv = M.heroBiasVarianceMaps[taperKey];
+      const label = taperKey === 'taylor35' ? 'Taylor 35 dB' : 'Taylor 25 dB';
+      document.getElementById('bvSummaryTag').textContent =
+        '2×2 T1600 · ' + label + ' · ' + bv.snrDb + ' dB SNR · ' + bv.gridN + '×' + bv.gridN + ' Grid (' + bv.mcTrials + ' MC)';
+
+      const ringU = [], ringV = [];
+      for (let a = 0; a <= 64; a++) {
+        const th = (2 * Math.PI * a) / 64;
+        ringU.push(0.75 * Math.cos(th));
+        ringV.push(0.75 * Math.sin(th));
+      }
+
+      const drawMap = (divId, title, zGrid, zmax) => {
+        Plotly.react(divId, [
+          {
+            x: bv.axis, y: bv.axis, z: zGrid,
+            type: 'contour', colorscale: PARULA, zmin: 0, zmax,
+            ncontours: 16, contours: { coloring: 'fill', showlines: true },
+            line: { color: 'rgba(255,255,255,0.28)', width: 0.65 },
+            colorbar: { title: '% PTNBW', thickness: 11, len: 0.8 },
+            hovertemplate: 'u=%{x:.2f}, v=%{y:.2f}<br>%{z:.2f}% PTNBW<extra></extra>'
+          },
+          {
+            x: ringU, y: ringV, mode: 'lines', showlegend: false, hoverinfo: 'skip',
+            line: { color: 'rgba(255,255,255,0.75)', width: 1.2, dash: 'dot' }
+          }
+        ], {
+          ...BASE,
+          title: { text: title, font: { size: 12.2 } },
+          xaxis: { ...BASE.xaxis, title: 'Target u / PTNBW', range: [-0.9, 0.9] },
+          yaxis: { ...BASE.yaxis, title: 'Target v / PTNBW', range: [-0.9, 0.9], scaleanchor: 'x', scaleratio: 1 },
+          margin: { l: 48, r: 58, t: 38, b: 46 }
+        }, PLOT_CFG);
+      };
+
+      const sincMax = robustMax(bv.sinc.biasGridPct);
+      const scsMax = Math.max(robustMax(bv.scs.biasGridPct), robustMax(bv.scs2.biasGridPct));
+      drawMap('plotFig3SincBias', '2D Sinc Bias (avg ' + bv.sinc.avgBiasPct.toFixed(1) + '%)', bv.sinc.biasGridPct, sincMax);
+      drawMap('plotFig3ScsBias', 'SCS Bias (avg ' + bv.scs.avgBiasPct.toFixed(2) + '%)', bv.scs.biasGridPct, scsMax);
+      drawMap('plotFig3ScsStd', 'SCS-C3 Bias (avg ' + bv.scs2.avgBiasPct.toFixed(2) + '%)', bv.scs2.biasGridPct, scsMax);
+    }
+
+    renderFig3('taylor35');
+    document.getElementById('bvBtn35').addEventListener('click', () => {
+      document.getElementById('bvBtn35').classList.add('active');
+      document.getElementById('bvBtn25').classList.remove('active');
+      renderFig3('taylor35');
+    });
+    document.getElementById('bvBtn25').addEventListener('click', () => {
+      document.getElementById('bvBtn25').classList.add('active');
+      document.getElementById('bvBtn35').classList.remove('active');
+      renderFig3('taylor25');
+    });
+
+    // Figure 4: SNR 0-40 dB Performance Curve (2D Sinc -> SCS -> SCS-C3 vs CRLB)
+    const snr = M.heroSnrCurves;
+    Plotly.react('plotFig4Snr', [
+      { x: snr.snrDb, y: snr.taylor35.sinc.rssePct, mode: 'lines+markers', name: '2D Sinc (Taylor 35 dB)', line: { color: SERIES[1], width: 2.3 }, marker: { size: 5 } },
+      { x: snr.snrDb, y: snr.taylor35.scs.rssePct, mode: 'lines+markers', name: 'SCS 1st-Order (Taylor 35 dB)', line: { color: SERIES[3], width: 2.3 }, marker: { size: 5 } },
+      { x: snr.snrDb, y: snr.taylor35.scs2.rssePct, mode: 'lines+markers', name: 'SCS-C3 3rd-Order (Taylor 35 dB)', line: { color: SERIES[0], width: 2.7 }, marker: { size: 6.5 } },
+      { x: snr.snrDb, y: snr.taylor25.scs2.rssePct, mode: 'lines+markers', name: 'SCS-C3 3rd-Order (Taylor 25 dB)', line: { color: SERIES[2], width: 2.2 }, marker: { size: 5 } },
+      { x: snr.snrDb, y: snr.taylor35.scs.crlbPct, mode: 'lines', name: 'Exact-Array CRLB (Taylor 35 dB)', line: { color: '#161B22', width: 1.9, dash: 'dash' } },
+      { x: snr.snrDb, y: snr.taylor25.scs.crlbPct, mode: 'lines', name: 'Exact-Array CRLB (Taylor 25 dB)', line: { color: '#64748B', width: 1.6, dash: 'dot' } }
+    ], {
+      ...BASE,
+      title: { text: '2D Sinc → SCS → SCS-C3 vs. Post-Taper Sumbeam SNR (2×2 T1600, Exact Truth)', font: { size: 13.5 } },
+      xaxis: { ...BASE.xaxis, title: 'Post-Taper Sumbeam SNR (dB)', range: [-0.5, 40.5] },
+      yaxis: { ...BASE.yaxis, title: 'Grid-Averaged Total U+V RSSE (% PTNBW)', type: 'log' },
+      legend: { orientation: 'h', y: -0.22, x: 0.5, xanchor: 'center', font: { size: 11 } },
+      margin: { l: 64, r: 24, t: 40, b: 74 }
+    }, PLOT_CFG);
+
+    // Table A: Cross-Array Scaling
+    const tScale = document.querySelector('#tableScaling tbody');
+    for (const r of M.tradeStudies.scaling) {
+      const tr = document.createElement('tr');
+      if (r.presetId === '2x2' && r.taper === 'Taylor 35 dB') tr.className = 'highlight-row';
+      tr.innerHTML =
+        '<td>' + r.label + '</td>' +
+        '<td>' + r.subarrays + ' (' + r.subGrid + ')</td>' +
+        '<td>' + r.taper + '</td>' +
+        '<td class="num">' + r.sincRssePct.toFixed(1) + '%</td>' +
+        '<td class="num">' + r.scsRssePct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.scs2BiasPct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.scs2RssePct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.crlbPct.toFixed(2) + '%</td>' +
+        '<td class="num"><span class="pill-ok">' + r.reductionRatio.toFixed(1) + '×</span></td>' +
+        '<td class="num">' + r.scs2MsPerSolve.toFixed(3) + ' ms</td>';
+      tScale.appendChild(tr);
+    }
+
+    // Table B: Equal-Total-Energy Beam Budget
+    const tBudget = document.querySelector('#tableBeamBudget tbody');
+    for (const r of M.tradeStudies.beamBudget) {
+      const tr = document.createElement('tr');
+      if (r.layoutType === 'rings64') tr.className = 'highlight-row';
+      const badgeCls = r.layoutType === 'dense100' ? 'pill-warn' : 'pill-ok';
+      tr.innerHTML =
+        '<td>' + r.label + '</td>' +
+        '<td class="num">' + r.numBeams.toLocaleString() + '</td>' +
+        '<td class="num">' + r.perBeamSnrDb.toFixed(1) + ' dB</td>' +
+        '<td class="num">' + r.rssePct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.crlbPct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.msPerSolve.toFixed(3) + ' ms</td>' +
+        '<td class="num">' + r.workingMemKB.toFixed(2) + ' KB</td>' +
+        '<td><span class="' + badgeCls + '">' + r.edgeFeasibility + '</span></td>';
+      tBudget.appendChild(tr);
+    }
+
+    // Table C: Init Comparison
+    const tInit = document.querySelector('#tableInit tbody');
+    for (const r of M.tradeStudies.initComparison) {
+      const tr = document.createElement('tr');
+      if (r.snrDb === 5) tr.className = 'highlight-row';
+      const deltaStr =
+        r.deltaPp < -0.5
+          ? '<span class="pill-ok">' + r.deltaPp.toFixed(1) + ' pp</span>'
+          : (r.deltaPp >= 0 ? '+' : '') + r.deltaPp.toFixed(1) + ' pp';
+      tr.innerHTML =
+        '<td>' + r.config + '</td>' +
+        '<td class="num">' + r.snrDb + ' dB</td>' +
+        '<td class="num">' + r.boresightRssePct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.maxBeamRssePct.toFixed(2) + '%</td>' +
+        '<td class="num">' + r.crlbPct.toFixed(2) + '%</td>' +
+        '<td class="num">' + deltaStr + '</td>';
+      tInit.appendChild(tr);
+    }
+
+    // Reproducibility Receipt
+    const rec = M.receipt;
+    const recItems = [
+      ['Generator Script', '<code>' + rec.script + '</code>'],
+      ['Command', '<code>' + rec.command + '</code>'],
+      ['Code Hash (Engine + Gen)', '<code>' + rec.code_hash + '</code> (Node ' + rec.nodeVersion + ')'],
+      ['Host Hardware', rec.hardware],
+      ['Generated UTC', rec.timestamp],
+      ['Fixed Seeds', '<code>' + JSON.stringify(rec.seeds) + '</code>'],
+      ['Ground-Truth Model', rec.truthForwardModel],
+      ['Provenance', rec.provenance]
+    ];
+    const recEl = document.getElementById('receiptGrid');
+    for (const [k, v] of recItems) {
+      const div = document.createElement('div');
+      div.innerHTML = '<strong>' + k + ':</strong> ' + v;
+      recEl.appendChild(div);
+    }
+  </script>
+</body>
+</html>

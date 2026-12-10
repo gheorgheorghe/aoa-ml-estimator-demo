@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ML / NLLS Angle-of-Arrival Estimator — T1600 Phased Array Workbench</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Control Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">ML-AoA</div>
+        <div class="brand-text">
+          <h1>AoA Estimator Workbench</h1>
+          <p class="brand-sub">Variable-Projection NLLS · T1600 Array</p>
+        </div>
+        <button id="openGlossaryBtn" class="glossary-trigger" title="Open Glossary &amp; Math Reference">? Glossary</button>
+      </div>
+
+      <div class="control-group">
+        <h2>Array &amp; Beam Model</h2>
+
+        <label class="field">
+          <span>Array Configuration</span>
+          <select id="presetSelect">
+            <option value="1x1">1×1 T1600 (2 Subarrays · 1,600 elem)</option>
+            <option value="2x2" selected>2×2 T1600 (8 Subarrays · 6,400 elem)</option>
+            <option value="5x5">5×5 T1600 (20 Subarrays · 40,000 elem)</option>
+            <option value="6x8">6×8 T1600 (32 Subarrays · 76,800 elem)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Element Taper [0, 1]</span>
+          <select id="taperSelect">
+            <option value="uniform" selected>Uniform (0 dB taper)</option>
+            <option value="cosine_pedestal">Cosine-on-Pedestal (0.3)</option>
+            <option value="taylor25">Taylor 25 dB SLL (n̄=4)</option>
+            <option value="taylor35">Taylor 35 dB SLL (n̄=5)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Beam Model</span>
+          <select id="beamModelSelect">
+            <option value="sinc">2D Sinc (λ/L)</option>
+            <option value="scs" selected>Subarray Centroid Sum (SCS)</option>
+            <option value="scs2">SCS + Subarray Cumulant (C3)</option>
+          </select>
+        </label>
+
+        <label class="checkbox-field">
+          <input type="checkbox" id="mismatchToggle" />
+          <span>Model Mismatch (Truth ≠ Solver)</span>
+        </label>
+
+        <div id="mismatchRow" class="mismatch-box hidden">
+          <label class="field">
+            <span>Truth Data Model</span>
+            <select id="truthModelSelect">
+              <option value="exact_elem" selected>Exact Full-Element Array</option>
+              <option value="scs2">SCS + Subarray Cumulant (C3)</option>
+              <option value="scs">Subarray Centroid Sum (SCS)</option>
+              <option value="sinc">2D Sinc (λ/L)</option>
+            </select>
+          </label>
+          <p class="hint">Solver uses the Beam Model selected above.</p>
+        </div>
+
+        <label class="field">
+          <span>Pointed Beam Layout</span>
+          <select id="layoutSelect">
+            <option value="ring10" selected>Ring of 10 (0.75 × PTNBW)</option>
+            <option value="rings64">64 Beams (8 Concentric Rings)</option>
+            <option value="dense100">Dense 100×100 (0.99 × NNBW)</option>
+          </select>
+        </label>
+
+        <label class="checkbox-field" id="centerBeamRow">
+          <input type="checkbox" id="includeCenterToggle" />
+          <span>Add Center Sum Beam at (0, 0)</span>
+        </label>
+      </div>
+
+      <div class="control-group">
+        <h2>Single-Target Solver</h2>
+
+        <label class="field">
+          <div class="field-head">
+            <span>Sumbeam SNR</span>
+            <strong id="singleSnrVal">15 dB</strong>
+          </div>
+          <input type="range" id="singleSnrSlider" min="0" max="40" step="1" value="15" />
+        </label>
+
+        <label class="field">
+          <div class="field-head">
+            <span>Target U (× PTNBW)</span>
+            <strong id="targetUVal">0.35</strong>
+          </div>
+          <input type="range" id="targetUSlider" min="-0.90" max="0.90" step="0.01" value="0.35" />
+        </label>
+
+        <label class="field">
+          <div class="field-head">
+            <span>Target V (× PTNBW)</span>
+            <strong id="targetVVal">-0.25</strong>
+          </div>
+          <input type="range" id="targetVSlider" min="-0.90" max="0.90" step="0.01" value="-0.25" />
+        </label>
+
+        <label class="field">
+          <span>Solver Initialization (max 200 steps)</span>
+          <select id="initModeSelect">
+            <option value="boresight" selected>Boresight (0, 0)</option>
+            <option value="maxBeam">Max-Power Beam Center</option>
+          </select>
+        </label>
+
+        <label class="checkbox-field">
+          <input type="checkbox" id="showContourToggle" checked />
+          <span>2D ML Likelihood Contour Overlay</span>
+        </label>
+
+        <div class="btn-row btn-row-3">
+          <button id="rerollBtn" class="btn btn-secondary">Re-roll Noise</button>
+          <button id="rerollUvBtn" class="btn btn-secondary">Re-roll UV</button>
+          <button id="resetTargetBtn" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>UV Grid &amp; SNR Sweeps</h2>
+
+        <label class="field">
+          <div class="field-head">
+            <span>UV Grid Fixed SNR</span>
+            <strong id="gridSnrVal">15 dB</strong>
+          </div>
+          <input type="range" id="gridSnrSlider" min="0" max="40" step="1" value="15" />
+        </label>
+
+        <div class="two-col">
+          <label class="field">
+            <span>UV Grid N×N</span>
+            <select id="gridNSelect">
+              <option value="15">15×15 (225)</option>
+              <option value="21" selected>21×21 (441)</option>
+              <option value="31">31×31 (961)</option>
+              <option value="41">41×41 (1,681)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>MC Trials / pt</span>
+            <select id="gridMcSelect">
+              <option value="10">10</option>
+              <option value="15" selected>15</option>
+              <option value="25">25</option>
+              <option value="40">40</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label class="field">
+            <span>SNR Step (0–40)</span>
+            <select id="snrStepSelect">
+              <option value="2">2 dB (21 pts)</option>
+              <option value="4" selected>4 dB (11 pts)</option>
+              <option value="5">5 dB (9 pts)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Display Units</span>
+            <select id="unitSelect">
+              <option value="ptnbw" selected>% PTNBW</option>
+              <option value="mrad">Raw UV (mrad)</option>
+            </select>
+          </label>
+        </div>
+
+        <button id="runSweepsBtn" class="btn btn-primary full-width">Run UV Grid &amp; SNR Sweeps</button>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-label">
+            <span id="progressText">Computing sweeps…</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard Content -->
+    <main class="main-content">
+      <!-- Top KPI Strip -->
+      <header class="kpi-bar">
+        <div class="kpi-card">
+          <span class="kpi-label">Active Array</span>
+          <strong class="kpi-value" id="kpiArray">2×2 T1600</strong>
+          <span class="kpi-sub" id="kpiArraySub">8 subarrays · 40λ × 40λ</span>
+        </div>
+        <div class="kpi-card" title="Peak-to-Null Beamwidth (λ/L) and Null-to-Null Beamwidth (2λ/L) in sine-space UV">
+          <span class="kpi-label">PTNBW (u × v)</span>
+          <strong class="kpi-value" id="kpiPtnbw">25.0 × 25.0 mrad</strong>
+          <span class="kpi-sub" id="kpiNnbw">NNBW: 50.0 × 50.0 mrad</span>
+        </div>
+        <div class="kpi-card" title="Root Sum Squared Error: sqrt((u_hat - u)^2 + (v_hat - v)^2)">
+          <span class="kpi-label">Single-Target RSSE</span>
+          <strong class="kpi-value" id="kpiSingleErr">—</strong>
+          <span class="kpi-sub" id="kpiSingleSteps">Steps: — / 200</span>
+        </div>
+        <div class="kpi-card" title="Average Total U+V RSSE across the uniform UV grid vs. theoretical Cramér-Rao Lower Bound">
+          <span class="kpi-label">UV Grid Avg RSSE</span>
+          <strong class="kpi-value" id="kpiGridRsse">—</strong>
+          <span class="kpi-sub" id="kpiGridCrlb">CRLB Ref: —</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Pointed Beams</span>
+          <strong class="kpi-value" id="kpiBeams">10 (Ring)</strong>
+          <span class="kpi-sub" id="kpiTaperEff">Taper Eff: 100.0%</span>
+        </div>
+      </header>
+
+      <!-- Section 1: Single Target Solver Trajectory -->
+      <section class="panel" id="sec-single">
+        <div class="panel-header">
+          <div>
+            <h2>1. Single-Target ML / NLLS Solver Trajectory</h2>
+            <p class="panel-desc">
+              Levenberg-Marquardt Variable-Projection steps (capped at 200) vs. ground truth and pointed beam centers. Click anywhere on the UV plane to move the target.
+            </p>
+          </div>
+          <div class="pill-group">
+            <div class="seg-toggle" role="group" aria-label="Convergence Error Axis Scale">
+              <button id="convScaleLog" class="seg-btn active" type="button">Err: Log</button>
+              <button id="convScaleLin" class="seg-btn" type="button">Err: Linear</button>
+            </div>
+            <span class="pill" id="pillSingleModel">SCS · Ring of 10</span>
+          </div>
+        </div>
+        <div class="grid-2-uneven">
+          <div class="plot-box" id="plotSingleUV"></div>
+          <div class="plot-box" id="plotSingleConv"></div>
+        </div>
+
+        <details class="howto-box">
+          <summary>How to read the 2D ML Likelihood Contour plot</summary>
+          <div class="howto-grid">
+            <div>
+              <strong>Bright yellow peak (0 dB):</strong> The global Maximum Likelihood peak — where the hypothesized beam vector <code>b(u, v)</code> best matches the measured complex beam outputs <code>y</code> (highest matched-filter correlation <code>|b<sup>H</sup>y|² / ‖b‖²</code>).
+            </div>
+            <div>
+              <strong>Contour shape &amp; basin width:</strong> Tight, steep contours mean high Fisher information (low AoA variance). Elongated contours show higher uncertainty along one axis (for example, along <code>v</code> on coarse 4×2 subarrays).
+            </div>
+            <div>
+              <strong>Secondary bright islands (sidelobes / grating lobes):</strong> Local maxima outside the dashed <code>±1 PTNBW</code> null box. If the solver initializes inside one of these islands, gradient descent can get trapped in a false angle.
+            </div>
+            <div>
+              <strong>Path from Init → ML Solution vs. Truth:</strong> Watch the white path climb uphill from the gold square (<code>Init Guess</code>) to the red diamond (<code>ML Solution</code>). With a matched model, the peak sits right on the green star (<code>Truth</code>); under <em>Model Mismatch</em>, the entire peak shifts off Truth.
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Section 2: Uniform UV Grid Error Maps -->
+      <section class="panel" id="sec-grid">
+        <div class="panel-header">
+          <div>
+            <h2>2. Uniform UV Grid Error Maps (Fixed SNR)</h2>
+            <p class="panel-desc">
+              U Estimate RMSE, V Estimate RMSE, and Total U+V RSSE across a uniform target grid spanning [−0.9, 0.9] × PTNBW (total width = 0.9 × NNBW).
+            </p>
+          </div>
+          <div class="pill-group">
+            <div class="seg-toggle" role="group" aria-label="UV Grid Map Mode">
+              <button id="gridModeRmse" class="seg-btn active" type="button">U / V / RSSE</button>
+              <button id="gridModeBiasVar" class="seg-btn" type="button">Bias / Std / RSSE</button>
+            </div>
+            <span class="pill" id="pillGridMeta">SNR = 15 dB · 21×21 grid</span>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="plot-box plot-square" id="plotGridU"></div>
+          <div class="plot-box plot-square" id="plotGridV"></div>
+          <div class="plot-box plot-square" id="plotGridRSSE"></div>
+        </div>
+      </section>
+
+      <!-- Section 3: Performance / Error Model (SNR 0-40 dB) -->
+      <section class="panel" id="sec-snr">
+        <div class="panel-header">
+          <div>
+            <h2>3. Performance / Error Model (Sumbeam SNR 0–40 dB)</h2>
+            <p class="panel-desc">
+              Grid-averaged U RMSE, V RMSE, and Total U+V RSSE vs. Sumbeam SNR, overlaid with the exact profiled Cramér-Rao Lower Bound (CRLB).
+            </p>
+          </div>
+          <div class="pill-group">
+            <span class="pill" id="pillSnrMeta">0–40 dB · Log Scale</span>
+          </div>
+        </div>
+        <div class="plot-box plot-wide" id="plotSnrPerf"></div>
+      </section>
+
+      <!-- Section 4: Beam Model UV Cuts & Array Geometry -->
+      <section class="panel" id="sec-beams">
+        <div class="panel-header">
+          <div>
+            <h2>4. Beam Model UV Cuts &amp; T1600 Array Geometry</h2>
+            <p class="panel-desc">
+              Direct comparison of 2D Sinc (λ/L) vs. Subarray Centroid Sum (SCS) along U and V principal cuts, paired with the 90° subarray layout and taper-weighted centroids.
+            </p>
+          </div>
+          <div class="pill-group">
+            <span class="pill" id="pillApertureMeta">T1600 (40×40 elem tile)</span>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="plot-box" id="plotBeamCuts"></div>
+          <div class="plot-box" id="plotArrayGeom"></div>
+        </div>
+
+        <!-- Beam Model Guide -->
+        <div class="model-guide">
+          <div class="guide-card">
+            <div class="guide-head">
+              <span class="guide-badge badge-sinc">2D Sinc (λ/L)</span>
+              <h3>Per-Element Steering &amp; Ideal Baseline</h3>
+            </div>
+            <p class="guide-summary">
+              Models the array as a continuous, uniformly illuminated rectangular aperture where every element is phase-steered independently to each beam center.
+            </p>
+            <ul class="guide-bullets">
+              <li><strong>Best for:</strong> Element-level beamforming with uniform weights, fast analytical baselines, and textbook mainlobe reference checks.</li>
+              <li><strong>Strengths:</strong> Smooth closed-form pattern with exact first nulls at ±λ/L and no subarray grating lobes.</li>
+              <li><strong>Trade-offs under taper:</strong> Assumes a uniform aperture, so it misses the mainlobe broadening and inward centroid shift caused by amplitude tapers (Taylor, Cosine-on-Pedestal). The narrower sinc template misreads beam-ratio slopes across the ring, creating a systematic AoA bias floor that worsens with heavier tapers and stops high-SNR RMSE from tracking the CRLB.</li>
+            </ul>
+          </div>
+
+          <div class="guide-card">
+            <div class="guide-head">
+              <span class="guide-badge badge-scs">Subarray Centroid Sum (SCS)</span>
+              <h3>Per-Subarray Beamforming &amp; Tapered Arrays</h3>
+            </div>
+            <p class="guide-summary">
+              Models each 90° rectangular subarray as one effective phase center at its taper-weighted centroid with gain equal to the sum of its element weights, summed coherently across subarrays.
+            </p>
+            <ul class="guide-bullets">
+              <li><strong>Best for:</strong> Subarray-level digital beamforming, tapered illuminations (Taylor / Cosine-on-Pedestal), and subarray partition trade studies.</li>
+              <li><strong>Strengths:</strong> Captures inward centroid shifts under taper, mainlobe broadening, sidelobe suppression, and coarse-subarray grating lobes (such as 2×2 T1600 along V).</li>
+              <li><strong>Trade-offs:</strong> Treats each subarray as a point phase center, omitting the individual subarray's own far-out element roll-off; test mismatch against 2D Sinc with the <em>Model Mismatch</em> toggle.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Glossary & Terms Modal -->
+  <div id="glossaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="glossaryTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="glossaryTitle">Glossary &amp; Signal Model Reference</h2>
+          <p class="modal-sub">Key phased-array, beamwidth, and estimation terms used in this workbench</p>
+        </div>
+        <button id="closeGlossaryBtn" class="modal-close" aria-label="Close glossary">&times;</button>
+      </div>
+      <div class="modal-body">
+        <dl class="glossary-list">
+          <div class="glossary-item">
+            <dt>PTNBW (Peak-to-Null Beamwidth)</dt>
+            <dd>Angular distance in sine-space (<code>u</code> or <code>v</code>) from the beam peak to its first null: <code>PTNBW<sub>u</sub> = λ / L<sub>x</sub></code>, <code>PTNBW<sub>v</sub> = λ / L<sub>y</sub></code>. Equal to half of <code>NNBW</code>. The default 10-beam ring sits at radius <code>0.75 × PTNBW</code>.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>NNBW (Null-to-Null Beamwidth)</dt>
+            <dd>Full angular width of the mainlobe between its first nulls on either side of the peak: <code>NNBW = 2 × PTNBW = 2λ / L</code>. The UV target grid spans <code>[−0.9, +0.9] × PTNBW</code> (total width <code>0.9 × NNBW</code>), staying inside the mainlobe.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>UV Coordinates (Sine-Space)</dt>
+            <dd>Direction-cosine angles <code>u = sin(θ)cos(φ)</code> and <code>v = sin(θ)sin(φ)</code>. In UV space, phased-array beam patterns are shift-invariant functions of <code>(u − u<sub>0</sub>, v − v<sub>0</sub>)</code>. Near boresight, <code>1 mrad ≈ 0.0573°</code>.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>T1600 Tile</dt>
+            <dd>Shorthand for the base <code>40 × 40</code> element tile (1,600 elements at <code>λ/2</code> spacing, <code>20λ × 20λ</code> aperture). Multi-tile presets (<code>1×1</code>, <code>2×2</code>, <code>5×5</code>, <code>6×8</code>) partition the full aperture cleanly at 90° into 2, 8, 20, or 32 rectangular subarrays.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>SCS (Subarray Centroid Sum) Beam Model</dt>
+            <dd>Models each subarray as a single effective element with gain <code>g<sub>m</sub> = Σ w<sub>i</sub></code> (equals element count under uniform taper) placed at its taper-weighted centroid <code>(x̄<sub>m</sub>, ȳ<sub>m</sub>) = (Σ w<sub>i</sub> x<sub>i</sub> / g<sub>m</sub>, Σ w<sub>i</sub> y<sub>i</sub> / g<sub>m</sub>)</code>, summed coherently across subarrays.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>2D Sinc (λ/L) Beam Model</dt>
+            <dd>Ideal continuous uniform rectangular aperture response <code>sinc(L<sub>x</sub> Δu) · sinc(L<sub>y</sub> Δv)</code>, with first nulls at <code>±λ/L</code> and −13.3 dB first sidelobes.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Sumbeam SNR</dt>
+            <dd>Peak single-beam signal-to-noise ratio (<code>|α|² / σ²</code> in dB) when a target sits directly on a beam peak (<code>|b| = 1</code>), with independent complex AWGN <code>CN(0, 1)</code> per pointed beam.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>ML / NLLS (Variable-Projection LM)</dt>
+            <dd>Maximum Likelihood / Nonlinear Least Squares estimator minimizing <code>‖y − α b(u, v)‖²</code>. The complex target amplitude <code>α</code> is profiled out analytically at every step, and <code>(u, v)</code> is solved via Levenberg-Marquardt (capped at 200 steps).</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>RMSE &amp; Total U+V RSSE</dt>
+            <dd><code>RMSE<sub>u</sub></code> and <code>RMSE<sub>v</sub></code> are root-mean-square estimation errors along each axis across Monte Carlo trials. <code>RSSE = √(RMSE<sub>u</sub>² + RMSE<sub>v</sub>²)</code> is the combined 2D radial angular error.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>CRLB (Cramér-Rao Lower Bound)</dt>
+            <dd>Theoretical minimum variance achievable by any unbiased estimator for the exact signal model, computed from the profiled 2×2 Fisher Information Matrix. At high SNR, the ML estimator tracks the CRLB closely.</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
