@@ -16,3 +16,18 @@ jobs:
           node-version: "22"
       - name: Run AoA ML estimator verification suite
         run: npm test
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run headless Playwright browser E2E smoke test
+        run: npm run test:e2e
